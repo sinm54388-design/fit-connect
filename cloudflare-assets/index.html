@@ -979,10 +979,18 @@
 
       const recObj = dailyRec.status === 'fulfilled' ? unwrapDailyRecord(dailyRec.value) : null;
       const asObj = dailyAs.status === 'fulfilled' ? unwrapDailyRecord(dailyAs.value) : null;
-      const asHasData = asObj && (asObj.routines || asObj.headerMessage || asObj.diet || asObj.memos);
-      const baseLoadDaily = asHasData ? asObj : (recObj || asObj);
+      const asHasRoutines = Array.isArray(asObj?.routines) && asObj.routines.length > 0;
+      const recHasRoutines = Array.isArray(recObj?.routines) && recObj.routines.length > 0;
+      const asHasData = asObj && (asHasRoutines || String(asObj.headerMessage || '').trim() || asObj.ptScheduled || (Array.isArray(asObj.memos) && asObj.memos.length > 0));
+      const baseLoadDaily = asHasRoutines ? asObj : (recHasRoutines ? recObj : (asHasData ? asObj : (recObj || asObj)));
       const chosenDaily = (baseLoadDaily && typeof baseLoadDaily === 'object')
-        ? { ...baseLoadDaily, diet: mergeDietRecords(asObj?.diet, recObj?.diet) }
+        ? {
+            ...baseLoadDaily,
+            routines: asHasRoutines ? asObj.routines : (recHasRoutines ? recObj.routines : (Array.isArray(baseLoadDaily.routines) ? baseLoadDaily.routines : [])),
+            diet: mergeDietRecords(asObj?.diet, recObj?.diet),
+            ptScheduled: Boolean(asObj?.ptScheduled || recObj?.ptScheduled),
+            ptTime: String(asObj?.ptTime || recObj?.ptTime || '')
+          }
         : baseLoadDaily;
 
       if (chosenDaily && typeof chosenDaily === 'object') {

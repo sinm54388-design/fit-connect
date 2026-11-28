@@ -350,9 +350,7 @@ function buildMemberInsights(rows,date) {
     item.points=[...byDay.values()].slice(-24);
     return item;
   }).sort((a,b)=>b.points.length-a.points.length).slice(0,30);
-  const latestPtRow = [...rows].reverse().find(row => Array.isArray(row.data?.routines) && row.data.routines.some(r => r && r.routineType !== 'homework'));
-  const latestPt = latestPtRow ? {date:latestPtRow.date,count:latestPtRow.data.routines.filter(r=>r && r.routineType !== 'homework').length} : null;
-  return {status:'success',partial:true,latestPt,
+  return {status:'success',partial:true,
     careSummary:{start,end:date,workoutDays:care.workoutDays.size,dietDays:care.dietDays.size,feedbackDays:care.feedbackDays.size},
     weekly:{start,end,current:weeklyStat(week.current),previous:weeklyStat(week.previous),improvements},
     monthly:{month,previousMonth:prevMonth,current:monthlyStat(monthly.current),
@@ -373,7 +371,7 @@ async function handleRecords(request,env) {
   const member=String(input.member||'').trim(),date=input.date;
   const sessionSecret=String(env.MEMBER_SESSION_SECRET||'');
   // Member path: either exchange a member link for a session, or use a session.
-  if((action==='videoPlaybackUrl'||directVideo||action==='columnList'||action==='memberInsights')&&input.password===undefined&&input.session===undefined){
+  if(MEMBER_ACTIONS.includes(action)&&input.password===undefined&&input.session===undefined){
     if(!member||member.length>100||typeof input.token!=='string'||!input.token||input.token.length>200||!validDay(date))return json({status:'denied'},403);
     try{if(!await appsScriptAcceptsMember(member,String(input.token),date))return json({status:'denied'},403);}catch{return json({status:'error',code:'apps_script_unreachable'},502);}
   } else if(action==='memberSession'||(input.session!==undefined&&input.password===undefined)) {

@@ -818,10 +818,25 @@
           bestWeight: Math.max(Number(prev.bestWeight) || 0, maxPtW) > 0 ? String(Math.max(Number(prev.bestWeight) || 0, maxPtW)) : ''
         };
       });
+      (state.directVideos || []).forEach(dv => {
+        const q = String(dv?.question || '').trim();
+        if (!q || q === '__diet_photo__' || q === '회원 자세 체크 영상') return;
+        const key = norm(q);
+        if (!key || hidden.has(key)) return;
+        const prev = lib[key] || { name: q };
+        const dvDate = String(dv.createdAt || '').slice(0, 10);
+        lib[key] = {
+          ...prev,
+          name: prev.name || q,
+          lastDate: dvDate && dvDate >= (prev.lastDate || '') ? dvDate : (prev.lastDate || ''),
+          videoId: prev.videoId || dv.id || ''
+        };
+      });
       const currentNames = new Set((state.record?.routines || []).map(r => norm(r.name)).filter(Boolean));
       const progressNames = new Set((state.insights?.progress || []).map(p => norm(p.name)).filter(Boolean));
+      const dvNames = new Set((state.directVideos || []).map(dv => norm(dv?.question)).filter(Boolean));
       Object.keys(lib).forEach(k => {
-        if (lib[k]?.lastDate === dateStr && !currentNames.has(k) && !progressNames.has(k)) {
+        if (lib[k]?.lastDate === dateStr && !currentNames.has(k) && !progressNames.has(k) && !dvNames.has(k)) {
           delete lib[k];
         }
       });
@@ -3059,11 +3074,14 @@
           state.memberName = memberName;
           state.token = mObj?.token || '';
           state.session = '';
+          state.directVideos = [];
+          state.exerciseLibrary = {};
+          loadLocalMemberExtras();
           state.appMode = 'member';
           closeModal();
           state.loading = true;
           renderAll();
-          await loadMemberDateData(state.selectedDate);
+          await loadMemberDateData(state.selectedDate, true);
           state.loading = false;
           renderAll();
         });

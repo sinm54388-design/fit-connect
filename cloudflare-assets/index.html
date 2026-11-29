@@ -1470,8 +1470,8 @@
       const started = performance.now();
       const controller = new AbortController();
       // Use at most 75% of the estimated transfer savings for compression.
-      const budgetFor = estimatedBytes => rate && file.size <= VIDEO_COMPRESSION_TARGET_BYTES
-        ? Math.min(9000, (file.size - estimatedBytes) * 750 / rate) : 9000;
+      const budgetFor = estimatedBytes => file.size <= VIDEO_COMPRESSION_TARGET_BYTES
+        ? Math.min(2500, rate ? (file.size - estimatedBytes) * 750 / rate : 2500) : 9000;
       const initialBudget = budgetFor(0);
       if (initialBudget < 1500) return original('savings');
       let timer;
@@ -1528,7 +1528,12 @@
         timing.optimization = result.optimization;
         return result.file;
       }) : prepareDirectVideo(file, report, timing));
-      const [auth, prepared] = await Promise.all([authPromise, preparation]);
+      report('영상 준비 중 · 압축 및 인증 확인', 0);
+      let prepTimer;
+      const boundedPreparation = Promise.race([Promise.resolve(preparation), new Promise(resolve => {
+        prepTimer = setTimeout(() => { timing.optimization = 'deadline'; resolve(file); }, file.size <= VIDEO_COMPRESSION_TARGET_BYTES ? 3000 : 10000);
+      })]).finally(() => clearTimeout(prepTimer));
+      const [auth, prepared] = await Promise.all([authPromise, boundedPreparation]);
       if (prepared.size > MAX_VIDEO_UPLOAD_BYTES) {
         throw new Error('영상은 100MB까지 올릴 수 있어요. 영상을 짧게 잘라 다시 선택해 주세요.');
       }

@@ -5,11 +5,14 @@ import vm from 'node:vm';
 
 const html = fs.readFileSync(new URL('./cloudflare-assets/v2.html', import.meta.url), 'utf8');
 const bootstrap = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const source = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1].replace('    initLiveMemberData();\n', '');
+const source = fs.readFileSync(new URL('./cloudflare-assets/fit-app.js', import.meta.url), 'utf8')
+  .replace('    initLiveMemberData();\n', '');
+const coachDetail = fs.readFileSync(new URL('./cloudflare-assets/fit-coach-detail.mjs', import.meta.url), 'utf8');
+const foodCatalog = fs.readFileSync(new URL('./cloudflare-assets/fit-food-catalog.mjs', import.meta.url), 'utf8');
 const workerSource = fs.readFileSync(new URL('./cloudflare-worker.js', import.meta.url), 'utf8');
 const date = '2026-11-19';
 
-function app(fetch, query = '&date=' + date, storage = new Map(), pageUrl) {
+function app(fetch, query = '&date=' + date, storage = new Map(), pageUrl, earlyRequest = false) {
   const elements = new Map();
   const document = {
     addEventListener() {}, querySelector() { return null; },
@@ -24,18 +27,27 @@ function app(fetch, query = '&date=' + date, storage = new Map(), pageUrl) {
   const location = new URL(pageUrl ?? 'https://fixture.test/?name=QA&token=fixture' + query);
   const context = vm.createContext({
     URL, URLSearchParams, Blob, Uint8Array, TextEncoder, atob, structuredClone, fetch, document, location,
-    navigator: {}, setTimeout, clearTimeout, FormData, console, performance,
+    navigator: {}, setTimeout, clearTimeout, ...(earlyRequest ? { AbortController } : {}), FormData, console, performance,
     requestAnimationFrame() {},
     sessionStorage: {
       getItem: key => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key)
     },
-    window: { location, addEventListener() {}, crypto },
+    window: { location, addEventListener() {}, crypto, isSecureContext: earlyRequest },
     history: { replaceState: (_, __, url) => { location.href = url.href; } }
   });
   vm.runInContext(bootstrap, context);
-  vm.runInContext(source, context);
+  vm.runInContext(source, context, {
+    async importModuleDynamically(specifier) {
+      const modules = { '/fit-coach-detail.mjs': coachDetail, '/fit-food-catalog.mjs': foodCatalog };
+      assert.ok(Object.hasOwn(modules, specifier), 'Unexpected dynamic module ' + specifier);
+      const module = new vm.SourceTextModule(modules[specifier], { context });
+      await module.link(() => assert.fail('Unexpected module dependency'));
+      await module.evaluate();
+      return module;
+    }
+  });
   const run = expression => vm.runInContext(expression, context);
   run('state.isLive = true; state.workoutReadVerified = true; globalThis.messages = []; showToast = message => messages.push(message); renderAll = () => {};');
   return run;
@@ -246,7 +258,8 @@ test('cold member date reuses its authenticated record and loads optional calls 
     if (body.action==='memberInsights') return Response.json({status:'success',workoutDays:[body.date]});
     if (body.action==='directVideoList') return Response.json({status:'success',videos:[]});
     return Response.json({status:'success',columns:[],days:[]});
-  });
+  }, undefined, undefined, undefined, true);
+  assert.deepEqual(calls.map(item => item.action), ['memberSession']);
   run('globalThis.frames = []; globalThis.requestAnimationFrame = cb => frames.push(cb); refreshMemberSummaries = () => {};');
   await run('loadMemberDateData(state.selectedDate)');
   assert.deepEqual(calls.map(item=>item.action),['memberSession']);
@@ -1152,7 +1165,7 @@ test('the video file picker accepts common iPhone recordings and rejects documen
   assert.equal(run("normalizeVideoMime({name:'IMG_2134.MOV',type:''})"), 'video/quicktime');
   assert.equal(run("normalizeVideoMime({name:'export.m4v',type:'video/x-m4v'})"), 'video/mp4');
   assert.equal(run("normalizeVideoMime({name:'document.pdf',type:'application/pdf'})"), '');
-  assert.match(html, /id="member-vid-file" type="file"/);
+  assert.match(source, /id="member-vid-file" type="file"/);
 });
 
 test('large videos can upload with or without compression and report the active limit', async () => {
@@ -1349,11 +1362,12 @@ test('video upload reuses preparation started before save and reports transfer s
   const prepared = { size: 2_100_000, name: 'test.mp4', type: 'video/mp4' };
   let time = 0;
   const upload = vm.runInNewContext(source.slice(start, end) + '\n uploadDirectVideoFile', {
-    performance: { now: () => ++time },
+    performance: { now: () => ++time }, setTimeout, clearTimeout,
     state: { trainerPassword: 'coach-cookie' },
     normalizeVideoMime: (file) => file.type,
     makeUuidV4: () => 'test-video',
     MAX_VIDEO_UPLOAD_BYTES: 100_000_000,
+    VIDEO_COMPRESSION_TARGET_BYTES: 50_000_000,
     videoSizeLabel: String,
     prepareDirectVideo() { assert.fail('prepared video must not be encoded a second time'); },
     async postRecords(request) {

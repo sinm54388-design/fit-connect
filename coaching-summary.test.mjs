@@ -41,4 +41,6 @@ const wrongSession=await mod.namespace.default.fetch(new Request('https://exampl
 assert.equal(wrongSession.status,403);
 const html=fs.readFileSync(new URL('./cloudflare-assets/index.html',import.meta.url),'utf8');
 let scripts=0;for(const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)){if(match[1].trim()){new vm.Script(match[1]);scripts++;}}
+new vm.Script(fs.readFileSync(new URL('./cloudflare-assets/fit-app.js',import.meta.url),'utf8'));
+scripts++;
 console.log('PASS: weekly boundaries, unique record days, empty state, pending record/video separation, unauthorized access, '+scripts+' app scripts parse');

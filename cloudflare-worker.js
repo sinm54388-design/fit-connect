@@ -155,13 +155,26 @@ async function handleR2Media(request,env) {
     }
     if(mode!=='read'||!['GET','HEAD'].includes(method))return denied();
     const rangeHeader=method==='GET'&&request.headers.get('Range');
-    const head=rangeHeader||method==='HEAD'?await env.FIT_MEDIA.head(path):null;
-    if((rangeHeader||method==='HEAD')&&!head)return json({status:'error',code:'video_not_found'},404);
-    const range=rangeHeader?mediaRange(rangeHeader,head.size):null;
-    if(rangeHeader&&!range)return new Response(null,{status:416,headers:{
-      'Content-Range':'bytes */'+head.size,'Cache-Control':'private, no-store'
-    }});
-    const object=method==='HEAD'?head:await env.FIT_MEDIA.get(path,range?{range}:undefined);
+    // New direct R2 videos have a verified byte count. Older grants and
+    // replaced objects fall back to the storage metadata for range parsing.
+    let range=rangeHeader&&Number.isSafeInteger(size)&&size>0?mediaRange(rangeHeader,size):null;
+    let object;
+    if(range){
+      object=await env.FIT_MEDIA.get(path,{range}).catch(()=>null);
+      if(object&&object.size!==size){
+        await object.body.cancel();
+        object=null;
+      }
+    }
+    if(!object){
+      const head=rangeHeader||method==='HEAD'?await env.FIT_MEDIA.head(path):null;
+      if((rangeHeader||method==='HEAD')&&!head)return json({status:'error',code:'video_not_found'},404);
+      range=rangeHeader?mediaRange(rangeHeader,head.size):null;
+      if(rangeHeader&&!range)return new Response(null,{status:416,headers:{
+        'Content-Range':'bytes */'+head.size,'Cache-Control':'private, no-store'
+      }});
+      object=method==='HEAD'?head:await env.FIT_MEDIA.get(path,range?{range}:undefined);
+    }
     if(!object)return json({status:'error',code:'video_not_found'},404);
     const contentType=object.httpMetadata?.contentType;
     const headers=new Headers({
@@ -170,7 +183,7 @@ async function handleR2Media(request,env) {
       'Content-Length':String(range?.length??object.size),
       'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'
     });
-    if(range)headers.set('Content-Range','bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+head.size);
+    if(range)headers.set('Content-Range','bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+object.size);
     return new Response(method==='HEAD'?null:object.body,{status:range?206:200,headers});
   }catch {
     return json({status:'error',code:'media_storage_unavailable'},502);
@@ -550,6 +563,7 @@ function buildMemberInsights(rows,date) {
   const progress=new Map();
   const exerciseLibrary=new Map();
   const care={workoutDays:new Set(),dietDays:new Set(),feedbackDays:new Set()};
+  let latestPt=null;
   for(const row of rows) {
     const d=row.date,data=row.data||{},done=doneRoutines(data);
     if(d>=start&&d<=date){
@@ -583,7 +597,9 @@ function buildMemberInsights(rows,date) {
           (Array.isArray(food.foods)&&food.foods.length>0);
       }))mb.dietDays.add(d);
     }
+    let ptCount=0;
     for(const r of (Array.isArray(data.routines)?data.routines:[])) {
+      if(r&&r.routineType!=='homework')ptCount++;
       const name=String(r?.name||'').trim();
       if(!name||name.length>80)continue;
       const key=name.toLowerCase().replace(/\s+/g,'');
@@ -606,6 +622,7 @@ function buildMemberInsights(rows,date) {
         videoUrl:String(r.videoUrl||'').trim()||previous?.videoUrl||''
       });
     }
+    if(ptCount)latestPt={date:d,count:ptCount};
     for(const r of done) {
       const name=String(r.name||'').trim();
       const key=name.toLowerCase().replace(/\s+/g,'');
@@ -626,8 +643,6 @@ function buildMemberInsights(rows,date) {
     item.points=[...byDay.values()].slice(-24);
     return item;
   }).sort((a,b)=>b.points.length-a.points.length).slice(0,30);
-  const latestPtRow=[...rows].reverse().find(row=>Array.isArray(row.data?.routines)&&row.data.routines.some(r=>r&&r.routineType!=='homework'));
-  const latestPt=latestPtRow?{date:latestPtRow.date,count:latestPtRow.data.routines.filter(r=>r&&r.routineType!=='homework').length}:null;
   return {status:'success',partial:true,latestPt,
     careSummary:{start,end:date,workoutDays:care.workoutDays.size,dietDays:care.dietDays.size,feedbackDays:care.feedbackDays.size},
     weekly:{start,end,current:weeklyStat(week.current),previous:weeklyStat(week.previous),improvements},
@@ -1212,9 +1227,9 @@ async function handleRecords(request,env) {
           if(!r2MediaReady(env))return json({status:'error',code:'media_unavailable'},503);
           const url=await mediaGrantUrl(request,env,{path:row.storage_path,mime,size},'upload',MEDIA_UPLOAD_TTL);
           const options={status:'success',url,storage:'r2',partBytes:MEDIA_PART_BYTES};
+          if(!inserted?.length&&matchesMediaObject(await env.FIT_MEDIA.head(row.storage_path),size,mime))
+            return json({...options,alreadyTransferred:true});
           if(input.multipartV2===true&&size>MEDIA_PART_BYTES){
-            if(!inserted?.length&&matchesMediaObject(await env.FIT_MEDIA.head(row.storage_path),size,mime))
-              return json({...options,alreadyTransferred:true});
             options.multipartUrl=await createR2MultipartUrl(request,env,row.storage_path,mime,size);
           }
           return json(options);
@@ -1264,7 +1279,8 @@ async function handleRecords(request,env) {
         if(row.storage_path.startsWith(R2_MEDIA_PREFIX)&&!r2MediaReady(env))
           return json({status:'error',code:'media_unavailable'},503);
         if(r2MediaReady(env)&&(r2Path===row.storage_path||await env.FIT_MEDIA.head(r2Path).catch(()=>null))){
-          const url=await mediaGrantUrl(request,env,{path:r2Path},'read',60*60_000);
+          const size=r2Path===row.storage_path?Number(row.size_bytes):undefined;
+          const url=await mediaGrantUrl(request,env,{path:r2Path,size},'read',60*60_000);
           return json({status:'success',url});
         }
         const signed=await send(bucket+'/sign/fit-direct-videos/'+path,'POST',{expiresIn:300});

@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
 const source=readFileSync(new URL('./cloudflare-assets/fit-coaching.js',import.meta.url),'utf8');
-const html=readFileSync(new URL('./cloudflare-assets/index.html',import.meta.url),'utf8');
+const app=readFileSync(new URL('./cloudflare-assets/fit-app.js',import.meta.url),'utf8');
+const coachDetail=readFileSync(new URL('./cloudflare-assets/fit-coach-detail.mjs',import.meta.url),'utf8');
 const plain=value=>JSON.parse(JSON.stringify(value));
 
 function harness(storage=new Map()) {
@@ -93,9 +94,9 @@ test('weekly card reports period-specific changes and the coach completion date'
 });
 
 test('the normal production member and coach paths wire workout and feedback controls', () => {
-  assert.match(html, /class="routine-set-toggle /);
-  assert.match(html, /querySelectorAll\('\.routine-set-toggle'\)[\s\S]*?enqueueWorkoutSave\(routine, \[si\]\)/);
-  assert.match(html, /id="cd-save-all"/);
-  assert.match(html, /getElementById\('cd-save-all'\)\.addEventListener\('click', \(\) => saveCoachDetailAndAdvance\(false\)\)/);
-  assert.match(html, /saveCoachDetailAndAdvance[\s\S]*?action: 'coachFeedbackSave'/);
+  assert.match(app, /class="routine-set-toggle /);
+  assert.match(app, /querySelectorAll\('\.routine-set-toggle'\)[\s\S]*?enqueueWorkoutSave\(routine, \[si\]\)/);
+  assert.match(coachDetail, /id="cd-save-all"/);
+  assert.match(coachDetail, /getElementById\('cd-save-all'\)\.addEventListener\('click', \(\) => saveCoachDetailAndAdvance\(false\)\)/);
+  assert.match(coachDetail, /saveCoachDetailAndAdvance[\s\S]*?action: 'coachFeedbackSave'/);
 });

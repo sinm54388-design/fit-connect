@@ -17,7 +17,11 @@ function fakeBucket() {
   const uploads = new Map();
   const head = async path => objects.get(path) ?? null;
   return {
-    head,
+    headReads: 0,
+    async head(path) {
+      this.headReads++;
+      return head(path);
+    },
     async put(path, body, options) {
       if (objects.has(path)) {
         await body.cancel();
@@ -32,7 +36,7 @@ function fakeBucket() {
       const object = await head(path);
       if (!object) return null;
       const bytes = range ? object.bytes.slice(range.offset, range.offset + range.length) : object.bytes;
-      return { ...object, body: bytes };
+      return { ...object, body: new Blob([bytes]).stream() };
     },
     async createMultipartUpload(path, options) {
       const uploadId = crypto.randomUUID();
@@ -118,6 +122,7 @@ test('R2 media uses member-scoped records and preserves existing Supabase playba
   assert.equal((await put('abcd', 'https://other.example')).status, 403);
   assert.equal((await put('abcd')).status, 204);
   assert.equal((await put('wxyz')).status, 204);
+  assert.equal((await create(small, 4)).alreadyTransferred, true, 'retry finds the uploaded small R2 object');
   assert.equal((await record('directVideoFinish', { id: small })).status, 200);
   assert.equal((await record('directVideoPlay', { id: small }, { member: 'Another member' })).status, 404);
   const play = await (await record('directVideoPlay', { id: small })).json();
@@ -129,10 +134,12 @@ test('R2 media uses member-scoped records and preserves existing Supabase playba
   const head = await media(play.url, { method: 'HEAD' });
   assert.equal(head.headers.get('Content-Length'), '4');
   assert.equal(head.headers.get('Cache-Control'), 'private, no-store');
+  const beforeRange = env.FIT_MEDIA.headReads;
   const range = await media(play.url, { headers: { Range: 'bytes=-2' } });
   assert.equal(range.status, 206);
   assert.equal(range.headers.get('Content-Range'), 'bytes 2-3/4');
   assert.equal(await range.text(), 'cd');
+  assert.equal(env.FIT_MEDIA.headReads, beforeRange, 'verified range should use one R2 get');
   assert.equal((await media(play.url, { headers: { Range: 'bytes=4-' } })).status, 416);
 
   const large = crypto.randomUUID();

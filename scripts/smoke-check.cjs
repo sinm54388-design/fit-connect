@@ -4,13 +4,22 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const index = fs.readFileSync('cloudflare-assets/index.html','utf8');
 const v2 = fs.readFileSync('cloudflare-assets/v2.html','utf8');
+const app = fs.readFileSync('cloudflare-assets/fit-app.js','utf8');
+const catalog = fs.readFileSync('cloudflare-assets/fit-food-catalog.mjs','utf8');
+const coachDetail = fs.readFileSync('cloudflare-assets/fit-coach-detail.mjs','utf8');
 const worker = fs.readFileSync('cloudflare-worker.js','utf8');
 assert.equal(index, v2, 'index.html and v2.html must stay synchronized');
-for (const [name, html] of [['index.html', index], ['v2.html', v2]]) {
-  const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
-  assert(scripts.length, name + ': missing inline app script');
-  for (const [, code] of scripts) if (code.trim()) new vm.Script(code, { filename: name });
-  assert(html.includes('href="/v2.tailwind.css?') && !html.includes("cdn.tailwindcss.com"), name + ": static stylesheet missing");
+assert(index.includes('<script defer src="/fit-app.js"></script>'), 'missing deferred app entry');
+assert(index.includes('href="/v2.tailwind.css?') && !index.includes('cdn.tailwindcss.com'), 'static stylesheet missing');
+const bootstrap = index.match(/<script>([\s\S]*?)<\/script>/);
+assert(bootstrap, 'missing credential bootstrap');
+new vm.Script(bootstrap[1], { filename: 'member link bootstrap' });
+new vm.Script(app, { filename: 'fit-app.js' });
+new vm.SourceTextModule(catalog, { identifier: 'fit-food-catalog.mjs' });
+new vm.SourceTextModule(coachDetail, { identifier: 'fit-coach-detail.mjs' });
+{
+  const name = 'Cloudflare app';
+  const html = index + app + coachDetail;
   assert(!html.includes("saveFullRecordLive"), name + ": full-day record write fallback is unsafe");
   assert(html.includes("action: 'dietSave'"), name + ': photo persistence route removed');
   assert(html.includes("action: 'dietPhotoDelete'"), name + ': photo deletion request missing');
@@ -53,7 +62,7 @@ for (const [name, html] of [['index.html', index], ['v2.html', v2]]) {
   assert(html.includes('mergeDietRecords(asObj?.diet, recObj?.diet, recObj?.deletedPhotoMeals || [])'), name + ': photo merge missing');
 }
 // Exercise the actual merge implementation, not just source string presence.
-const mergeSource = index.match(/    function mergeDietRecords\([\s\S]*?\n    }\n\n    function unwrapDailyRecord/);
+const mergeSource = app.match(/    function mergeDietRecords\([\s\S]*?\n    }\n\n    function unwrapDailyRecord/);
 assert(mergeSource, 'mergeDietRecords source not found');
 const mergeContext = vm.createContext({
   extractPhotoSrc: meal => (Array.isArray(meal?.photos) ? meal.photos[0] : '') || meal?.photo || ''

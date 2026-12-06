@@ -9,7 +9,13 @@ const catalog = fs.readFileSync('cloudflare-assets/fit-food-catalog.mjs','utf8')
 const coachDetail = fs.readFileSync('cloudflare-assets/fit-coach-detail.mjs','utf8');
 const worker = fs.readFileSync('cloudflare-worker.js','utf8');
 assert.equal(index, v2, 'index.html and v2.html must stay synchronized');
-assert(index.includes('<script defer src="/fit-app.js"></script>'), 'missing deferred app entry');
+const crypto = require('node:crypto');
+for (const file of ['fit-app.js', 'v2.tailwind.css']) {
+  const version = crypto.createHash('sha256').update(fs.readFileSync('cloudflare-assets/' + file)).digest('hex').slice(0,16);
+  assert(index.includes('/' + file + '?v=' + version + '"'), 'stale HTML asset version: ' + file);
+  assert(worker.includes("['/" + file + "', '" + version + "']"), 'stale Worker asset version: ' + file);
+}
+assert(index.includes('<script defer src="/fit-app.js?v='), 'missing deferred app entry');
 assert(index.includes('href="/v2.tailwind.css?') && !index.includes('cdn.tailwindcss.com'), 'static stylesheet missing');
 const bootstrap = index.match(/<script>([\s\S]*?)<\/script>/);
 assert(bootstrap, 'missing credential bootstrap');
@@ -92,7 +98,7 @@ assert(worker.includes("fit_coach_feedback?select=member_id"), 'coach overview l
 console.log('FIT-CONNECT offline regression smoke checks passed.');
 
 const result = require('node:child_process').spawnSync(process.execPath, [
-  '--experimental-vm-modules', '--test', 'coaching-summary.test.mjs', 'coaching-workflow.test.mjs', 'v2-release-safety.test.mjs', 'r2-media.test.mjs'
+  '--experimental-vm-modules', '--test', 'coaching-summary.test.mjs', 'coaching-workflow.test.mjs', 'v2-release-safety.test.mjs', 'r2-media.test.mjs', 'public-asset-cache.test.mjs'
 ], { stdio: 'inherit' });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

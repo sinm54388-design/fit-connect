@@ -12,7 +12,9 @@
       "/index.html",
       "/v2",
       "/v2.html",
-      "/member-manifest.webmanifest"
+      "/member-manifest.webmanifest",
+      "/fit-app.js",
+      "/v2.tailwind.css"
     ]
   },
   "r2_buckets": [

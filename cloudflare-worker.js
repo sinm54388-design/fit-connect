@@ -1486,6 +1486,19 @@ async function serveAppDocument(request,env,path) {
     element(element){element.setAttribute('nonce',nonce);}
   }).transform(response);
 }
+// Only these byte-versioned public resources may be cached without revalidation.
+const VERSIONED_PUBLIC_ASSETS = new Map([
+  ['/fit-app.js', '78ad79e9fa29cac8'],
+  ['/v2.tailwind.css', 'ef18236f726be936']
+]);
+async function serveVersionedPublicAsset(request, env, url) {
+  const asset = await env.ASSETS.fetch(request);
+  if (asset.status !== 200 || url.search !== '?v=' + VERSIONED_PUBLIC_ASSETS.get(url.pathname))
+    return asset;
+  const headers = new Headers(asset.headers);
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  return new Response(asset.body, {status:asset.status, statusText:asset.statusText, headers});
+}
 export default {
   async fetch(request,env) {
     const requestUrl = new URL(request.url);
@@ -1513,6 +1526,8 @@ export default {
         'X-Content-Type-Options':'nosniff'
       }});
     }
+    if(VERSIONED_PUBLIC_ASSETS.has(path)&&(request.method==='GET'||request.method==='HEAD'))
+      return serveVersionedPublicAsset(request,env,requestUrl);
     if(path===R2_MEDIA_ROUTE)return handleR2Media(request,env);
     if(path==='/api/records')return handleRecords(request,env);
     if(path==='/api/apps-script')return handleAppsScriptPost(request,env);

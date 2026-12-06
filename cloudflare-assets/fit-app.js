@@ -5384,29 +5384,53 @@
         const ptDiaryTitle = diaryDate === getTodayKST()
           ? '오늘 PT 수업 일지'
           : diaryDate ? `${formatPtDate(diaryDate)} PT 수업 일지` : 'PT 수업 일지';
-        const pendingRoutine = routines.find(r => r.routineType === 'homework' && (!Array.isArray(r.completedSets) || !r.completedSets.some(Boolean)));
-        const personalWorkoutDone = !ptCount && routines.length > 0 && !pendingRoutine;
+        const homework = routines.filter(r => r.routineType === 'homework');
+        const homeworkDone = r => {
+          const count = Math.max(1, Number(r.sets) || r.completedSets?.length || 3);
+          return Array.isArray(r.completedSets) && r.completedSets.length >= count && r.completedSets.slice(0, count).every(Boolean);
+        };
+        const completedHomework = homework.filter(homeworkDone).length;
+        const pendingRoutine = homework.find(r => !homeworkDone(r));
         const isPtDay = Boolean(state.record.ptScheduled);
         const ptTime = isPtDay ? state.record.ptTime : '';
-        const showMission = pendingRoutine || (!ptCount && (personalWorkoutDone || isPtDay));
-        const missionLabel = pendingRoutine
-          ? `오늘의 개인 운동 숙제 (${wr.done}/${wr.total})`
-          : (personalWorkoutDone ? '오늘 개인 운동 완료' : '오늘의 PT 일정');
+        const personalWorkoutDone = homework.length > 0 && !pendingRoutine;
+        const prioritizeHomework = homework.length > 0 && !ptCount && !isPtDay;
+        const showMission = homework.length > 0 || (!ptCount && isPtDay);
+        const missionLabel = homework.length
+          ? `오늘의 개인 운동 숙제 (${completedHomework}/${homework.length})`
+          : '오늘의 PT 일정';
         const missionTitle = pendingRoutine
           ? pendingRoutine.name
           : (personalWorkoutDone ? '오늘 배정된 개인 운동 완료!' : `🗓 PT 수업 예정${ptTime ? ` (${ptTime})` : ''}`);
         const lessonIcon = '<svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 004 0a2 2 0 00-4 0"/></svg>';
 
-        return `
-          <div class="space-y-3.5 animate-in">
-            <button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="card-teal tap-scale w-full p-4 rounded-[22px] text-white text-left flex items-center gap-3 shadow-sm">
+        const ptDiaryCard = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="card-teal tap-scale w-full p-4 rounded-[22px] text-white text-left flex items-center gap-3 shadow-sm">
                 <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-white/20">${lessonIcon}</span>
                 <span class="flex-1 min-w-0">
                   <span class="block text-[15px] font-extrabold">${ptDiaryTitle}</span>
                   <span class="block text-[12px] font-semibold mt-1">${ptCount && ptTime ? `${escapeHtml(ptTime)} · ` : ''}${diaryCount ? `${diaryCount}종목 · 수업 내용 보기` : '최근 수업 기록 확인하기'}</span>
                 </span>
                 <span class="shrink-0 text-lg font-bold" aria-hidden="true">›</span>
-              </button>
+              </button>`;
+        const missionCard = `
+              <div class="p-4 rounded-[22px] transition flex items-center justify-between gap-2 shadow-[0_4px_20px_rgba(15,23,42,0.04)] ${personalWorkoutDone ? 'card-teal text-white' : 'bg-white text-[#111827]'}">
+                <button type="button" id="btn-home-mission" class="tap-scale flex items-center gap-3 text-left flex-1 min-w-0">
+                  <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${personalWorkoutDone ? 'bg-white/20 text-white' : 'bg-[#1D4ED8] text-white'}">
+                    ${lessonIcon}
+                  </div>
+                  <div class="min-w-0">
+                    <span class="text-[10px] font-extrabold ${personalWorkoutDone ? 'text-white/80' : 'text-[#0F766E]'}">${missionLabel}</span>
+                    <p class="text-[14px] font-bold truncate">${escapeHtml(missionTitle)}</p>
+                    <p class="text-[12px] font-semibold ${personalWorkoutDone ? 'text-white/90' : 'text-[#1D4ED8]'}">${pendingRoutine ? '개인 운동일지에서 체크하기 ›' : (homework.length ? '개인 운동일지 보기 ›' : '수업일지 보기 ›')}</p>
+                  </div>
+                </button>
+                ${pendingRoutine ? `<button type="button" id="btn-home-guide" data-gtitle="${escapeHtml(missionTitle)}" data-gnote="${escapeHtml(pendingRoutine.note || '')}" class="tap-scale shrink-0 px-3 py-1.5 rounded-full text-[11px] font-extrabold bg-[#EFF6FF] text-[#1D4ED8]">자세 팁 ▶</button>` : ''}
+              </div>
+            `;
+
+        return `
+          <div class="space-y-3.5 animate-in">
+            ${prioritizeHomework ? missionCard : ptDiaryCard}
 
             <!-- Hero Card -->
             <section class="hero-navy rounded-[26px] p-5 text-white shadow-[0_14px_30px_rgba(30,58,138,0.28)]">
@@ -5461,21 +5485,8 @@
               </div>
             </section>
 
-            ${showMission ? `
-              <div class="p-4 rounded-[22px] transition flex items-center justify-between gap-2 shadow-[0_4px_20px_rgba(15,23,42,0.04)] ${personalWorkoutDone ? 'card-teal text-white' : 'bg-white text-[#111827]'}">
-                <button type="button" id="btn-home-mission" class="tap-scale flex items-center gap-3 text-left flex-1 min-w-0">
-                  <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${personalWorkoutDone ? 'bg-white/20 text-white' : 'bg-[#1D4ED8] text-white'}">
-                    ${lessonIcon}
-                  </div>
-                  <div class="min-w-0">
-                    <span class="text-[10px] font-extrabold ${personalWorkoutDone ? 'text-white/80' : 'text-[#0F766E]'}">${missionLabel}</span>
-                    <p class="text-[14px] font-bold truncate">${escapeHtml(missionTitle)}</p>
-                    <p class="text-[12px] font-semibold ${personalWorkoutDone ? 'text-white/90' : 'text-[#1D4ED8]'}">${pendingRoutine ? '수업일지에서 체크하기 ›' : '수업일지 보기 ›'}</p>
-                  </div>
-                </button>
-                ${pendingRoutine ? `<button type="button" id="btn-home-guide" data-gtitle="${escapeHtml(missionTitle)}" data-gnote="${escapeHtml(pendingRoutine.note || '')}" class="tap-scale shrink-0 px-3 py-1.5 rounded-full text-[11px] font-extrabold bg-[#EFF6FF] text-[#1D4ED8]">자세 팁 ▶</button>` : ''}
-              </div>
-            ` : ''}
+            ${!prioritizeHomework && showMission ? missionCard : ''}
+            ${prioritizeHomework ? ptDiaryCard : ''}
 
             <!-- Magazine always visible on member home -->
             <!-- High-Visibility FIT-CONNECT MAGAZINE -->

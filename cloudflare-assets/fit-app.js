@@ -5400,10 +5400,9 @@
         const ptTime = isPtDay ? state.record.ptTime : '';
         const personalWorkoutDone = homework.length > 0 && !pendingRoutine;
         const prioritizeHomework = homework.length > 0 && !ptCount && !isPtDay;
-        const showMission = homework.length > 0 || (!ptCount && isPtDay);
-        const missionLabel = homework.length
-          ? `오늘의 개인 운동 숙제 (${completedHomework}/${homework.length})`
-          : '오늘의 PT 일정';
+        const showMission = homework.length > 0;
+        const showUpcomingPt = isPtDay && !ptCount;
+        const missionLabel = `오늘의 개인 운동 숙제 (${completedHomework}/${homework.length})`;
         const missionTitle = pendingRoutine
           ? pendingRoutine.name
           : (personalWorkoutDone ? '오늘 배정된 개인 운동 완료!' : `🗓 PT 수업 예정${ptTime ? ` (${ptTime})` : ''}`);
@@ -5416,6 +5415,14 @@
                   <span class="block text-[12px] font-semibold mt-1">${ptCount && ptTime ? `${escapeHtml(ptTime)} · ` : ''}${diaryCount ? `${diaryCount}종목 · 수업 내용 보기` : '최근 수업 기록 확인하기'}</span>
                 </span>
                 <span class="shrink-0 text-lg font-bold" aria-hidden="true">›</span>
+              </button>`;
+        const ptScheduleCard = `<button type="button" id="home-pt-schedule" class="tap-scale w-full p-4 rounded-[22px] bg-white text-left flex items-center gap-3 border border-[#DBEAFE] shadow-sm">
+                <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-[#1D4ED8] text-white">${lessonIcon}</span>
+                <span class="flex-1 min-w-0">
+                  <span class="block text-[12px] font-extrabold text-[#0F766E]">오늘의 PT 일정</span>
+                  <span class="block text-[18px] font-extrabold text-[#111827] mt-1">${ptTime ? escapeHtml(ptTime) + ' · PT 수업 예정' : 'PT 수업 예정'}</span>
+                  <span class="block text-[12px] font-semibold text-[#1D4ED8] mt-1">수업일지 보기 ›</span>
+                </span>
               </button>`;
         const missionCard = `
               <div class="p-4 rounded-[22px] transition flex items-center justify-between gap-2 shadow-[0_4px_20px_rgba(15,23,42,0.04)] ${personalWorkoutDone ? 'card-teal text-white' : 'bg-white text-[#111827]'}">
@@ -5435,6 +5442,7 @@
 
         return `
           <div class="space-y-3.5 animate-in">
+            ${showUpcomingPt ? ptScheduleCard : ''}
             ${prioritizeHomework ? missionCard : ptDiaryCard}
 
             <!-- Hero Card -->
@@ -6132,7 +6140,7 @@
         });
       });
 
-      for (const id of ['home-pt-diary', 'btn-home-mission']) {
+      for (const id of ['home-pt-diary', 'btn-home-mission', 'home-pt-schedule']) {
         document.getElementById(id)?.addEventListener('click', async () => {
           let diaryDate = id === 'home-pt-diary' ? document.getElementById(id)?.dataset.diaryDate : '';
           if (id === 'home-pt-diary' && !diaryDate && state.isLive) {

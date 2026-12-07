@@ -1,4 +1,4 @@
-export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest }) {
+export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest, queue = '' }) {
   const weekDaysList = buildWeekDays(detailDate);
   const initialPtDays = weekPtMap || Object.fromEntries(weekDaysList.map(({ fullDate }) => [
     fullDate, (fullDate === detailDate && getPtSchedule(daily)) || { ptScheduled: false, ptTime: '' }
@@ -38,6 +38,8 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   const initialReply = replyMsg;
   const initialDiet = dietMsg;
   let initialRoutines;
+  const draftKey='fit_coach_text_draft_v1_'+JSON.stringify([memberName,detailDate]);
+  const draftFields=['cd-reply-msg','cd-diet-msg','cd-new-name','cd-new-note','cd-new-weight','cd-new-sets','cd-new-reps','cd-new-type'];
   const baselineRoutineIds = routines.filter(r => r.id != null).map(r => String(r.id));
   let uploadsInProgress = 0;
   let videoManagerOpen = false;
@@ -187,7 +189,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         </div>
 
         <!-- Today's Diet & Photos -->
-        <div class="p-3.5 rounded-2xl bg-[#F0FDFA] space-y-2">
+        <div id="cd-diet-section" class="p-3.5 rounded-2xl bg-[#F0FDFA] space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-[12px] font-extrabold text-[#0F766E]">1. 오늘 식단 기록 (${mealList.length}끼)</span>
             <span class="text-[11px] font-bold text-[#0F766E]">수분 ${((Number(dietObj.water) || 0) / 1000).toFixed(1)}L</span>
@@ -205,6 +207,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
             ${dietPresets.map((dp, idx) => `<button type="button" data-dpidx="${idx}" class="cd-dp-btn tap-scale px-2 py-1 rounded-lg bg-white text-[#0F766E] text-[11px] font-bold shadow-sm">+ ${dp.slice(0, 11)}</button>`).join('')}
           </div>
           <input id="cd-diet-msg" value="${escapeHtml(dietMsg)}" placeholder="식단 피드백 한 줄 (선택)" class="w-full text-[12px] px-3 py-2 rounded-xl bg-white focus:outline-none" />
+          ${queue==='diet'?'<button type="button" id="cd-diet-next" class="w-full rounded-xl bg-[#0F766E] py-3 text-sm font-bold text-white">식단 피드백 저장 · 다음 회원 →</button>':''}
         </div>
 
         ${renderPtScheduleEditor()}
@@ -335,6 +338,31 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       </div>
     `);
 
+    document.getElementById('cd-diet-next')?.addEventListener('click', async e=>{
+      const button=e.currentTarget, value=document.getElementById('cd-diet-msg').value.trim();
+      if(!value){showToast('식단 피드백을 먼저 입력해 주세요');return;}
+      button.disabled=true;
+      try{
+        const result=await postRecords({action:'coachFeedbackSave',member:memberName,date:detailDate,password:state.trainerPassword,headerMessage:daily.headerMessage||'',workoutFeedback:daily.feedback?.workout||'',dietFeedback:value});
+        if(result?.status!=='success')throw Error('저장 실패');
+        const target=state.trainerOverview.find(m=>m.name===memberName);
+        if(target&&detailDate===state.selectedDate)target.pendingDiet=false;
+        const next=state.trainerOverview.find(m=>m.name!==memberName&&m.pendingDiet);
+        try{sessionStorage.removeItem(draftKey)}catch{}
+        closeModal();renderAll();showToast('식단 피드백 저장 완료');
+        if(next)openCoachDetailSheet(next.name,detailDate,'diet');
+      }catch{button.disabled=false;showToast('저장 실패 · 다시 시도해 주세요');}
+    });
+    if(queue==='diet')document.getElementById('cd-diet-section')?.scrollIntoView({block:'start'});
+    const draftRoot=document.getElementById('cd-record-date').closest('label').parentElement;
+    let oldDraft=null;try{oldDraft=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
+    const captureDraft=()=>{try{sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(draftFields.map(id=>[id,document.getElementById(id)?.value||'']))))}catch{}};
+    draftRoot.addEventListener('input',e=>{if(draftFields.includes(e.target.id))captureDraft();});
+    if(oldDraft&&draftFields.some(id=>typeof oldDraft[id]==='string'&&oldDraft[id]!==document.getElementById(id)?.value)){
+      const restore=document.createElement('button');restore.type='button';restore.className='w-full rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800';restore.textContent='이전 작성 중이던 입력 내용 불러오기';
+      draftRoot.prepend(restore);
+      restore.onclick=()=>{for(const id of draftFields){const el=document.getElementById(id);if(el&&typeof oldDraft[id]==='string')el.value=oldDraft[id];}restore.remove();captureDraft();};
+    }
     const datePicker = detailDateInput = document.getElementById('cd-record-date');
     datePicker.addEventListener('change', () => {
       const nextDate = datePicker.value;
@@ -618,6 +646,13 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       });
     });
 
+    const nameInput=document.getElementById('cd-new-name');
+    const previousButton=document.createElement('button');
+    previousButton.type='button';previousButton.className='w-full rounded-xl bg-white p-2 text-xs font-bold text-[#1D4ED8]';previousButton.hidden=true;
+    nameInput.parentElement.after(previousButton);
+    const previous=()=>Object.entries(prevMap).find(([name])=>name.trim().toLowerCase()===nameInput.value.trim().toLowerCase())?.[1];
+    nameInput.addEventListener('input',()=>{const p=previous();previousButton.hidden=!p;previousButton.textContent=p?'직전 기록 불러오기 · '+(p.weight||'')+'kg / '+(p.reps||'')+'회 / '+(p.sets||'')+'세트':'';});
+    previousButton.addEventListener('click',()=>{const p=previous();if(!p)return;for(const k of ['weight','sets','reps'])if(p[k]!=null)document.getElementById('cd-new-'+k).value=p[k];});
     document.getElementById('cd-add-routine-btn').addEventListener('click', () => {
       const name = document.getElementById('cd-new-name').value.trim();
       if (!name) { showToast('종목 이름을 입력해 주세요'); return; }
@@ -1055,6 +1090,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         return;
       }
 
+      try{sessionStorage.removeItem(draftKey)}catch{}
       const ovTarget = state.trainerOverview.find(x => x.name === memberName);
       if (ovTarget && detailDate === state.selectedDate) {
         if (finalReply) ovTarget.pendingWorkout = false;

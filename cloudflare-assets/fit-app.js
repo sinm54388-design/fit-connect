@@ -3412,7 +3412,7 @@
           name:String(m.desc||'기존 식단 기록'),legacy:true,grams:0,display:'',
           kcal:Number(m.cal)||0,carb:Number(m.carb)||0,prot:Number(m.prot)||0,fat:Number(m.fat)||0
         }]:[]);
-      const recentKey='fit_food_recent_session_v1';
+      const recentKey='fit_food_recent_session_v1_'+encodeURIComponent(state.memberName);
       const recentFoodPanel=document.getElementById('meal-recent-panel');
       const recentFoodList=document.getElementById('meal-recent-list');
       const itemsPanel=document.getElementById('meal-items-panel');
@@ -4673,7 +4673,7 @@
       return coachDetailModule;
     }
 
-    async function openCoachDetailSheet(memberName, detailDate = state.selectedDate) {
+    async function openCoachDetailSheet(memberName, detailDate = state.selectedDate, queue = '') {
       const title = `${memberName} 회원님 · 상세 & 바로 답글`;
       openModal(title, '<div id="cd-loading" class="h-48 rounded-2xl skeleton"></div>');
       const loading = document.getElementById('cd-loading');
@@ -4682,7 +4682,7 @@
         const [{ renderCoachDetailSheet }, data] = await Promise.all([
           loadCoachDetail(), fetchMemberForCoach(memberName, detailDate)
         ]);
-        if (isCurrent()) renderCoachDetailSheet(memberName, detailDate, data);
+        if (isCurrent()) renderCoachDetailSheet(memberName, detailDate, {...data, queue});
       } catch {
         if (isCurrent()) openModal(title, '<p class="text-sm text-[#475569]">회원 상세를 불러오지 못했어요. 닫은 뒤 다시 열어 주세요.</p>');
       }
@@ -5865,6 +5865,7 @@
         else if (state.coachFilter === 'today') filtered = todayList;
         else if (state.coachFilter === 'dormant') filtered = dormantList;
         else if (state.coachFilter === 'videos') filtered = pendingVideoMembers;
+        else if (state.coachFilter === 'pt-missing') filtered = scheduled.filter(m=>!m.ptCompleted);
 
         // Sort so pending feedback members always come first
         const sorted = [...filtered].sort((a, b) => {
@@ -5878,7 +5879,7 @@
 
         return `
           <div class="space-y-3.5 animate-in">
-            <section class="bg-white rounded-[24px] p-4 space-y-2.5 shadow-sm"><div class="flex items-center justify-between"><h2 class="text-[16px] font-extrabold text-[#111827]">${state.selectedDate === getTodayKST() ? '오늘의 PT 수업' : '선택 날짜 PT 수업'}</h2><span class="text-[12px] font-bold text-[#475569]">${scheduled.length}명</span></div>${scheduled.length ? scheduled.map(m=>`<button type="button" data-cname="${escapeHtml(m.name)}" class="c-detail-btn tap-scale w-full flex items-center gap-3 bg-[#F4F6F9] rounded-xl px-3 py-3 text-left"><span class="text-[14px] font-extrabold text-[#1D4ED8] shrink-0">${escapeHtml(m.ptTime||'시간 미정')}</span><span class="flex-1 min-w-0 text-[14px] font-bold text-[#111827]">${escapeHtml(m.name)} 회원님</span><span class="text-[11px] font-bold text-[#0F766E] shrink-0">${m.ptCompleted ? '일지 보기 ›' : '일지 작성 ›'}</span></button>`).join('') : '<p class="text-[12px] text-[#475569]">등록된 PT 일정이 없습니다.</p>'}</section>
+            <section class="bg-white rounded-[24px] p-4 space-y-2.5 shadow-sm"><div class="flex items-center justify-between"><h2 class="text-[16px] font-extrabold text-[#111827]">${state.selectedDate === getTodayKST() ? '오늘의 PT 수업' : '선택 날짜 PT 수업'}</h2><span class="text-[12px] font-bold text-[#475569]">${scheduled.length}명</span></div>${scheduled.length ? scheduled.map(m=>`<button type="button" data-coach-search-name="${escapeHtml(m.name)}" ${m.name.includes(state.coachSearch || '') ? '' : 'style="display:none"'} data-cname="${escapeHtml(m.name)}" class="c-detail-btn tap-scale w-full flex items-center gap-3 bg-[#F4F6F9] rounded-xl px-3 py-3 text-left"><span class="text-[14px] font-extrabold text-[#1D4ED8] shrink-0">${escapeHtml(m.ptTime||'시간 미정')}</span><span class="flex-1 min-w-0 text-[14px] font-bold text-[#111827]">${escapeHtml(m.name)} 회원님</span><span class="text-[11px] font-bold text-[#0F766E] shrink-0">${m.ptCompleted ? '일지 보기 ›' : '일지 작성 ›'}</span></button>`).join('') : '<p class="text-[12px] text-[#475569]">등록된 PT 일정이 없습니다.</p>'}</section>
             <section class="hero-navy rounded-[26px] p-5 text-white space-y-3.5">
               <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-[#5EEAD4]">${state.selectedDate} 코칭 브리핑</span>
@@ -5892,7 +5893,7 @@
                 ${[
                   ['pending', '처리 필요', pendingList.length],
                   ['videos', '영상 대기', videoWaiting],
-                  ['today', '오늘 기록', todayList.length],
+                  ['pt-missing', '일지 미작성', scheduled.filter(m=>!m.ptCompleted).length],
                   ['dormant', '4일+ 미접속', dormantList.length],
                   ['all', '전체', list.length]
                 ].map(([fid, label, cnt]) => `
@@ -5903,6 +5904,7 @@
                 `).join('')}
               </div>
               <div class="flex flex-wrap gap-2">
+                <button type="button" data-cfilter="today" class="c-filter-btn rounded-full bg-white/10 px-3 py-2 text-xs font-bold">오늘 기록 ${todayList.length}명</button>
                 <button type="button" data-cfilter="diet" aria-pressed="${state.coachFilter === 'diet'}" class="c-filter-btn tap-scale rounded-full px-3 py-2 text-[12px] font-bold ${state.coachFilter==='diet'?'bg-white text-[#1E3A8A]':'bg-white/15 text-white'}">🍽 식단 미답변 ${pendingDietList.length}명</button>
                 <button type="button" data-cfilter="workout" aria-pressed="${state.coachFilter === 'workout'}" class="c-filter-btn tap-scale rounded-full px-3 py-2 text-[12px] font-bold ${state.coachFilter==='workout'?'bg-white text-[#1E3A8A]':'bg-white/15 text-white'}">🏋 운동 미답변 ${pendingWorkoutList.length}명</button>
               </div>
@@ -5922,6 +5924,8 @@
             ` : ''}
 
             <div class="space-y-2.5">
+              <input id="coach-search-inp" value="${escapeHtml(state.coachSearch || '')}" placeholder="회원 이름 검색" class="w-full text-[13px] px-4 py-3 rounded-2xl bg-white shadow-sm" />
+              ${pendingDietList.length ? `<button type="button" id="coach-diet-queue" class="w-full rounded-2xl bg-white p-3 text-left font-bold text-[#0F766E]">식단 대기 ${pendingDietList.length}명 연속 확인 →</button>` : ''}
               ${sorted.length ? sorted.map(m => {
                 const pending = isPending(m);
                 const gapDays = daysBetween(m.lastDate, state.selectedDate);
@@ -6246,6 +6250,7 @@
           const sets=Array.from({length:count},(_,i)=>Boolean(routine.completedSets?.[i]));
           sets[si]=!sets[si];routine.completedSets=sets;
           const completed=sets[si];enqueueWorkoutSave(routine, [si]);renderAll();
+          if(completed){const next=sets.findIndex((done,i)=>i>si&&!done);if(next>=0)document.querySelector(`[data-set-ridx="${ri}"][data-set-idx="${next}"]`)?.focus({preventScroll:true});}
           if(completed){
             state.timer.setsDone+=1;
             if(state.timer.autoStartOnCheck)startTimerCountdown(getConfiguredTimerSeconds());
@@ -6558,6 +6563,10 @@
         });
       });
 
+      document.getElementById('coach-diet-queue')?.addEventListener('click', () => {
+        const first = state.trainerOverview.find(m=>m.pendingDiet);
+        if(first) openCoachDetailSheet(first.name,state.selectedDate,'diet');
+      });
       document.querySelectorAll('.c-detail-btn').forEach(b => {
         b.addEventListener('click', () => openCoachDetailSheet(b.dataset.cname));
       });

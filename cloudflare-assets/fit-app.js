@@ -4318,6 +4318,7 @@
         state.trainerOverview = baseMock;
       }
       state.appMode = 'coach';
+      if(state.isLive)void loadCoachPrefs().then(()=>{if(state.appMode==='coach')renderAll();}).catch(()=>showToast('회원 설정을 불러오지 못했어요'));
       state.coachOverviewDate = date;
       state.coachOverviewStatus = '';
       state.coachTab = 'coaching';
@@ -4624,6 +4625,7 @@
       if (btn) { btn.disabled = true; btn.textContent = '갱신 중…'; }
       try {
         const result = await postRecords({ action: 'trainerOverview', date, password });
+        await loadCoachPrefs().catch(()=>showToast('회원 설정 갱신 실패'));
         if (!stillCurrent()) return;
         if (result?.status !== 'success' || !Array.isArray(result.members)) throw new Error(result?.code || '현황 조회 실패');
         const oldMembers = new Map((state.trainerOverview || []).map(m => [m.name, m]));
@@ -4673,7 +4675,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261207-complete-2').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261207-coach-sync-3').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -4683,13 +4685,13 @@
 
     async function openCoachDetailSheet(memberName, detailDate = state.selectedDate, queue = '') {
       const title = `${memberName} 회원님 · 상세 & 바로 답글`;
-      if(coachReturnScroll===null)coachReturnScroll=window.scrollY;const prefs=coachLocalPrefs();setCoachLocalPrefs({...prefs,last:memberName});
+      if(coachReturnScroll===null)coachReturnScroll=window.scrollY;
       openModal(title, '<div id="cd-loading" class="h-48 rounded-2xl skeleton"></div>');
       const loading = document.getElementById('cd-loading');
       const isCurrent = () => loading?.isConnected && document.getElementById('modal-backdrop').classList.contains('flex');
       try {
         const [{ renderCoachDetailSheet }, data] = await Promise.all([
-          loadCoachDetail(), fetchMemberForCoach(memberName, detailDate)
+          loadCoachDetail(), fetchMemberForCoach(memberName, detailDate), loadCoachPrefs().then(()=>saveCoachPref(memberName,{touch:true})).catch(()=>{showToast('회원 설정 동기화 실패 · 다시 열어 주세요');})
         ]);
         if (isCurrent()) renderCoachDetailSheet(memberName, detailDate, {...data, queue});
       } catch {
@@ -5839,8 +5841,21 @@
     }
 
     // --- Coach View (Slim 2-Tab Cockpit) ---
-    function coachLocalPrefs(){try{return JSON.parse(localStorage.getItem('fit_coach_layout_v1')||'{}')||{}}catch{return {}}}
-    function setCoachLocalPrefs(p){try{localStorage.setItem('fit_coach_layout_v1',JSON.stringify(p))}catch{}}
+    let coachPrefsServer=new Map(),coachPrefsLogin=-1,coachPrefsRequest=0;
+    function coachLocalPrefs(){const rows=coachPrefsLogin===coachLoginVersion?[...coachPrefsServer.values()]:[];return {favorites:rows.filter(v=>v.favorite).map(v=>v.name),last:rows.filter(v=>v.last).sort((a,b)=>String(b.last).localeCompare(String(a.last)))[0]?.name};}
+    async function loadCoachPrefs(){const login=coachLoginVersion,request=++coachPrefsRequest;
+      const result=await postRecords({action:'coachPrefsList',date:state.selectedDate,password:state.trainerPassword});
+      if(result?.status!=='success'||!Array.isArray(result.prefs))throw Error('설정 조회 실패');
+      if(login!==coachLoginVersion||request!==coachPrefsRequest)return;
+      coachPrefsServer=new Map(result.prefs.map(p=>[p.name,p]));coachPrefsLogin=login;
+    }
+    async function saveCoachPref(member,patch){if(state.appMode!=='coach'||!state.trainerPassword||!state.isLive)throw Error('코치 로그인 필요');const login=coachLoginVersion;++coachPrefsRequest;
+      const result=await postRecords({action:'coachPrefsSave',date:state.selectedDate,password:state.trainerPassword,member,...patch});
+      if(result?.status!=='success'||!result.pref)throw Error('설정 저장 실패');
+      if(login!==coachLoginVersion||state.appMode!=='coach')throw Error('코치 로그인 만료');
+      if(coachPrefsLogin!==login){coachPrefsServer=new Map();coachPrefsLogin=login;}
+      coachPrefsServer.set(member,result.pref);return result.pref;
+    }
     let coachReturnScroll=null;
     function renderCoachView() {
       const prefs=coachLocalPrefs();const favorites=Array.isArray(prefs.favorites)?prefs.favorites:[];

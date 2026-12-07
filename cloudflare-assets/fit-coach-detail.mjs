@@ -157,7 +157,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           <input id="cd-record-date" type="date" value="${escapeHtml(detailDate)}" class="min-w-0 rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-[14px] font-bold text-[#111827]" />
         </label>
         <div class="flex gap-2"><button id="cd-favorite" type="button" class="flex-1 rounded-xl bg-[#F4F6F9] p-3 text-xs font-bold">☆ 즐겨찾기</button></div>
-        <details class="rounded-xl bg-[#F8FAFC] p-3" open><summary class="text-xs font-bold">회원 특이사항 · 현재 탭에 저장</summary><textarea id="cd-pinned-note" rows="2" class="mt-2 w-full rounded-lg bg-white p-2 text-sm" placeholder="수업 시 참고할 사항"></textarea></details>
+        <details class="rounded-xl bg-[#F8FAFC] p-3" open><summary class="text-xs font-bold">회원 특이사항 · 서버 동기화</summary><textarea id="cd-pinned-note" rows="2" class="mt-2 w-full rounded-lg bg-white p-2 text-sm" placeholder="수업 시 참고할 사항" maxlength="1000"></textarea><button id="cd-note-save" type="button" class="w-full rounded-xl bg-[#1D4ED8] py-2 text-xs font-bold text-white">특이사항 저장</button></details>
         <!-- Member snapshot before lengthy details -->
         <div class="rounded-2xl p-3.5 bg-[#EFF6FF] border border-[#DBEAFE]">
           <p class="text-[12px] font-extrabold text-[#1E3A8A]">최근 7일 한눈에 보기</p>
@@ -366,11 +366,14 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       restore.onclick=()=>{for(const id of draftFields){const el=document.getElementById(id);if(el&&typeof oldDraft[id]==='string')el.value=oldDraft[id];}restore.remove();captureDraft();};
     }
     const favoriteBtn=document.getElementById('cd-favorite');
-    const redrawFavorite=()=>{const p=coachLocalPrefs();favoriteBtn.textContent=(p.favorites||[]).includes(memberName)?'★ 즐겨찾기 해제':'☆ 즐겨찾기 추가';};
-    redrawFavorite();favoriteBtn.onclick=()=>{const p=coachLocalPrefs(),f=new Set(p.favorites||[]);if(f.has(memberName))f.delete(memberName);else f.add(memberName);setCoachLocalPrefs({...p,favorites:[...f]});redrawFavorite();};
-    const pinned=document.getElementById('cd-pinned-note');const pinKey='fit_coach_note_v1_'+encodeURIComponent(memberName);
-    try{pinned.value=sessionStorage.getItem(pinKey)||'';}catch{}
-    pinned.oninput=()=>{try{sessionStorage.setItem(pinKey,pinned.value.slice(0,1000))}catch{}};
+    const redrawFavorite=()=>{favoriteBtn.textContent=coachPrefsLogin===coachLoginVersion&&coachPrefsServer.get(memberName)?.favorite?'★ 즐겨찾기 해제':'☆ 즐겨찾기 추가';};
+    redrawFavorite();favoriteBtn.onclick=async()=>{favoriteBtn.disabled=true;try{await saveCoachPref(memberName,{favorite:!coachPrefsServer.get(memberName)?.favorite});redrawFavorite();renderAll();showToast('즐겨찾기 저장 완료');}catch{showToast('즐겨찾기 저장 실패');}finally{favoriteBtn.disabled=false;}};
+    const pinned=document.getElementById('cd-pinned-note'),pinKey='fit_coach_note_v1_'+encodeURIComponent(memberName);
+    const serverPref=coachPrefsLogin===coachLoginVersion?coachPrefsServer.get(memberName):null;
+    pinned.value=serverPref?.note||'';
+    try{if(!serverPref?.note&&sessionStorage.getItem(pinKey))pinned.value=sessionStorage.getItem(pinKey);}catch{}
+    const btnNote=document.getElementById('cd-note-save');
+    btnNote.onclick=async()=>{btnNote.disabled=true;try{await saveCoachPref(memberName,{note:pinned.value});try{sessionStorage.removeItem(pinKey)}catch{}showToast('특이사항 서버 저장 완료');}catch{showToast('특이사항 저장 실패 · 다시 시도해 주세요');}finally{btnNote.disabled=false;}};
     const datePicker = detailDateInput = document.getElementById('cd-record-date');
     datePicker.addEventListener('change', () => {
       const nextDate = datePicker.value;

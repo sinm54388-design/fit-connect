@@ -680,7 +680,7 @@ async function handleRecords(request,env) {
       await validCoachCookie(request,env))
     input.password=env.TRAINER_PASSWORD;
   const directVideo=['directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','directVideoDelete'].includes(action);
-  if(!['read','verify','trainerOverview','trainerVideoQueue','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave'].includes(action)&&!directVideo)
+  if(!['read','verify','trainerOverview','trainerVideoQueue','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave'].includes(action)&&!directVideo)
     return json({status:'error',code:'read_only'},405);
   const member=String(input.member||'').trim();
   // Older magazine clients omitted the date. Use today in Korea for legacy link verification.
@@ -788,7 +788,7 @@ async function handleRecords(request,env) {
     step=label||step;
     const response=await fetch(base+path,{method,headers:{
       apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),'Content-Type':'application/json',
-      Prefer:(path.includes('/fit_meal_photos?')||path.includes('/fit_coach_feedback?'))?'return=representation,resolution=merge-duplicates':'return=representation'
+      Prefer:(path.includes('/fit_meal_photos?')||path.includes('/fit_coach_feedback?')||path.includes('/fit_coach_member_prefs?'))?'return=representation,resolution=merge-duplicates':'return=representation'
     },body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
     if(!response.ok){
       let detail='';try{const body=await response.json();detail=clean(body?.message||body?.error||body?.code);}catch{}
@@ -797,6 +797,26 @@ async function handleRecords(request,env) {
     return response.json();
   };
   const start=performance.now();
+  if(action==='coachPrefsList'||action==='coachPrefsSave'){
+    if(input.password===undefined)return json({status:'denied',code:'trainer_only'},403);
+    try{
+      if(action==='coachPrefsList'){
+        const rows=await supaGet('/rest/v1/fit_coach_member_prefs?select=favorite,note,last_managed_at,fit_members!inner(name,is_archived)&fit_members.is_archived=eq.false&limit=1000','coach_prefs_list');
+        return json({status:'success',prefs:rows.map(row=>({name:row.fit_members.name,favorite:row.favorite,note:row.note,last:row.last_managed_at}))});
+      }
+      if(!member||member.length>100)return json({status:'error',code:'invalid_member'},400);
+      const rows=await supaGet('/rest/v1/fit_members?select=id&is_archived=eq.false&name=eq.'+encodeURIComponent(member)+'&limit=1','coach_pref_member');
+      if(!rows.length)return json({status:'error',code:'member_not_found'},404);
+      const patch={member_id:rows[0].id};
+      if(input.favorite!==undefined){if(typeof input.favorite!=='boolean')return json({status:'error',code:'invalid_favorite'},400);patch.favorite=input.favorite;}
+      if(input.note!==undefined){if(typeof input.note!=='string'||input.note.length>1000)return json({status:'error',code:'invalid_note'},400);patch.note=input.note;}
+      if(input.touch===true)patch.last_managed_at=new Date().toISOString();
+      if(Object.keys(patch).length===1)return json({status:'error',code:'empty_patch'},400);
+      const saved=await supaWrite('/rest/v1/fit_coach_member_prefs?on_conflict=member_id','POST',patch,'coach_prefs_save');
+      if(!saved?.[0])return json({status:'error',code:'save_unconfirmed'},502);
+      return json({status:'success',pref:{name:member,favorite:saved[0].favorite,note:saved[0].note,last:saved[0].last_managed_at}});
+    }catch(error){return failed(error);}
+  }
   if(action==='listMembersFast') {
     try {
       const rows=await supaGet('/rest/v1/fit_members?select=name,is_archived,worker_link_sha256&order=name.asc&limit=1000','members');
@@ -1497,7 +1517,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '20261207-complete-2'],
+  ['/fit-app.js', '20261207-coach-sync-3'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

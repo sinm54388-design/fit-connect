@@ -382,14 +382,14 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     });
     document.querySelectorAll('[data-meal-photo-view]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const meal = mealList.find(m => m.key === btn.dataset.mealPhotoView);
-        const source = extractPhotoSrc(meal);
-        if (!source || document.getElementById('cd-photo-viewer')) return;
+        const photos = mealList.filter(m=>extractPhotoSrc(m));
+        let index = photos.findIndex(m=>m.key===btn.dataset.mealPhotoView);
+        if (index<0 || document.getElementById('cd-photo-viewer')) return;
         const dialog = document.createElement('dialog');
         dialog.id = 'cd-photo-viewer';
-        dialog.setAttribute('aria-label', meal.label + ' 식단 사진 확대');
+        dialog.setAttribute('aria-label', '식단 사진 확대');
         dialog.style.cssText = 'position:fixed;inset:0;margin:auto;width:calc(100% - 24px);max-width:760px;max-height:90vh;border:0;border-radius:18px;padding:12px;background:#fff;color:#111827;box-shadow:0 0 0 100vmax rgba(0,0,0,.65);overflow:auto;';
-        dialog.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px"><strong data-photo-title></strong><button type="button" data-photo-close style="padding:10px;min-width:44px" aria-label="사진 닫기">✕</button></div><div data-photo-scroll style="overflow:auto;max-height:65vh;background:#f4f6f9;border-radius:12px"><img data-photo-full alt="" style="display:block;width:100%;max-width:none;height:auto;margin:auto"></div><p data-photo-status role="status" style="font-size:13px;text-align:center">사진 불러오는 중…</p><div style="display:flex;align-items:center;justify-content:center;gap:16px;margin-top:8px"><button type="button" data-photo-minus aria-label="축소" style="padding:10px;min-width:44px">−</button><button type="button" data-photo-reset style="padding:10px">100%</button><button type="button" data-photo-plus aria-label="확대" style="padding:10px;min-width:44px">＋</button></div>';
+        dialog.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px"><strong data-photo-title></strong><button type="button" data-photo-close style="padding:10px;min-width:44px" aria-label="사진 닫기">✕</button></div><div data-photo-scroll style="overflow:auto;max-height:65vh;background:#f4f6f9;border-radius:12px"><img data-photo-full alt="" style="display:block;width:100%;max-width:none;height:auto;margin:auto"></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px"><button type="button" data-photo-prev style="padding:10px;min-width:44px" aria-label="이전 식단 사진">‹ 이전</button><span data-photo-count style="font-size:13px"></span><button type="button" data-photo-next style="padding:10px;min-width:44px" aria-label="다음 식단 사진">다음 ›</button></div><p data-photo-status role="status" style="font-size:13px;text-align:center">사진 불러오는 중…</p><div style="display:flex;align-items:center;justify-content:center;gap:16px;margin-top:8px"><button type="button" data-photo-minus aria-label="축소" style="padding:10px;min-width:44px">−</button><button type="button" data-photo-reset style="padding:10px">100%</button><button type="button" data-photo-plus aria-label="확대" style="padding:10px;min-width:44px">＋</button></div>';
         const img = dialog.querySelector('[data-photo-full]');
         const status = dialog.querySelector('[data-photo-status]');
         const reset = dialog.querySelector('[data-photo-reset]');
@@ -403,8 +403,9 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           minus.disabled = zoom === 100;
           plus.disabled = zoom === 400;
         };
-        dialog.querySelector('[data-photo-title]').textContent = meal.label + ' 식단 사진';
-        img.alt = meal.label + ' 식단 사진';
+        const prev = dialog.querySelector('[data-photo-prev]'), next = dialog.querySelector('[data-photo-next]');
+        const scroll = dialog.querySelector('[data-photo-scroll]');
+        let photoVersion=0, touchStart=null;
         dialog.querySelector('[data-photo-close]').onclick = () => dialog.close();
         dialog.addEventListener('close', () => { dialog.remove(); if (btn.isConnected) btn.focus({ preventScroll: true }); }, { once: true });
         dialog.addEventListener('click', event => { if (event.target === dialog) {
@@ -415,19 +416,32 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         plus.onclick = () => setZoom(zoom + 50);
         reset.onclick = () => setZoom(100);
         setZoom(100);
-        img.onload = () => { status.textContent = ''; };
-        img.onerror = () => { status.textContent = '사진을 불러오지 못했어요. 닫고 다시 시도해 주세요.'; };
+        const showPhoto = async (idx) => {
+          if(idx<0||idx>=photos.length) return;
+          index=idx;
+          const version=++photoVersion, meal=photos[index], source=extractPhotoSrc(meal);
+          setZoom(100);
+          scroll.scrollTop=0;scroll.scrollLeft=0;
+          prev.disabled=index===0;next.disabled=index===photos.length-1;
+          dialog.querySelector('[data-photo-count]').textContent=(index+1)+' / '+photos.length;
+          dialog.querySelector('[data-photo-title]').textContent=meal.label+' 식단 사진';
+          img.alt=meal.label+' 식단 사진';
+          img.removeAttribute('src');status.textContent='사진 불러오는 중…';
+          img.onload=()=>{if(version===photoVersion)status.textContent='';};
+          img.onerror=()=>{if(version===photoVersion)status.textContent='사진을 불러오지 못했어요. 다시 시도해 주세요.';};
+          try {
+            const url=source.startsWith('direct:')?await resolvePlayableVideoUrl(source,{password:state.trainerPassword},memberName,detailDate):source;
+            if(!url)throw new Error('missing photo');
+            if(dialog.isConnected&&dialog.open&&version===photoVersion)img.src=url;
+          }catch{if(dialog.isConnected&&version===photoVersion)status.textContent='사진을 불러오지 못했어요.';}
+        };
+        prev.onclick=()=>showPhoto(index-1);next.onclick=()=>showPhoto(index+1);
+        scroll.addEventListener('touchstart',e=>{touchStart=zoom===100&&e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;},{passive:true});
+        scroll.addEventListener('touchend',e=>{if(!touchStart||zoom!==100)return;const t=e.changedTouches[0],dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;touchStart=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)showPhoto(index+(dx<0?1:-1));},{passive:true});
+        dialog.addEventListener('keydown',e=>{if(zoom===100&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();showPhoto(index+(e.key==='ArrowRight'?1:-1));}});
         document.body.append(dialog);
         dialog.showModal();
-        try {
-          const url = source.startsWith('direct:')
-            ? await resolvePlayableVideoUrl(source, { password: state.trainerPassword }, memberName, detailDate)
-            : source;
-          if (!url) throw new Error('missing photo');
-          if (dialog.isConnected && dialog.open) img.src = url;
-        } catch {
-          if (dialog.isConnected) status.textContent = '사진을 불러오지 못했어요. 닫고 다시 시도해 주세요.';
-        }
+        await showPhoto(index);
       });
     });
     document.querySelectorAll('.cd-meal-photo-delete').forEach(btn => {

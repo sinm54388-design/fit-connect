@@ -416,7 +416,7 @@ async function buildOverview(supaGet,date,base) {
   const weekStart=shiftDay(date,-6),windowStart=shiftDay(date,-OVERVIEW_WINDOW_DAYS);
   const pageSize=1000;
   const prefix='/rest/v1/fit_daily_records?select=member_id,record_date,'+
-    'routines:data->routines,reflection:data->reflection,diet:data->diet,feedback:data->feedback,checkin:data->dailyCheckin'+
+    'routines:data->routines,reflection:data->reflection,diet:data->diet,feedback:data->feedback,checkin:data->dailyCheckin,pt_scheduled:data->ptScheduled,pt_time:data->>ptTime'+
     '&record_date=gte.'+windowStart+'&record_date=lte.'+date+
     '&order=record_date.desc,member_id.asc&limit='+pageSize;
   const directPending=(async()=>{
@@ -440,7 +440,7 @@ async function buildOverview(supaGet,date,base) {
     if(base)rememberMember(JSON.stringify([base,String(row.name)]),row.id);
     result.set(row.id,{name:row.name,lastDate:'',activeToday:false,
       pendingWorkout:false,pendingDiet:false,pendingVideos:0,directPendingVideos:directCounts.get(String(row.id))||0,feedbackDone:false,
-      workoutToday:false,dietToday:false,
+      workoutToday:false,dietToday:false,ptScheduled:false,ptTime:'',ptCompleted:false,
       _w:new Set(),_d:new Set(),_r:new Set(),_a:new Set(),_c:new Set(),_t:new Set()});
   }
   let records=firstPage,offset=0;
@@ -471,6 +471,9 @@ async function buildOverview(supaGet,date,base) {
       }
       if(active&&day>item.lastDate)item.lastDate=day;
       if(day===date) {
+        item.ptScheduled ||= record.pt_scheduled === true;
+        if(record.pt_scheduled === true) item.ptTime=String(record.pt_time||'').trim();
+        item.ptCompleted ||= routines.some(r=>r&&r.routineType!=='homework');
         item.activeToday||=active;
         item.workoutToday||=completed;
         item.dietToday||=hasDiet;
@@ -1330,7 +1333,13 @@ async function handleRecords(request,env) {
       });
     }
     if(action==='memberInsights') {
-      const insights=buildMemberInsights(await memberRowsAscending(supaGet,memberId,date),date);
+      const [pastRows, upcoming]=await Promise.all([
+        memberRowsAscending(supaGet,memberId,date),
+        supaGet('/rest/v1/fit_daily_records?select=record_date,pt_time:data->>ptTime&member_id=eq.'+encodeURIComponent(memberId)+'&record_date=gt.'+date+'&data->>ptScheduled=eq.true&order=record_date.asc&limit=1','next_pt').catch(()=>null)
+      ]);
+      const insights=buildMemberInsights(pastRows,date);
+      if(Array.isArray(upcoming)) insights.nextPt=upcoming[0]?{date:upcoming[0].record_date,time:String(upcoming[0].pt_time||'').trim()}:null;
+      insights.scheduleAsOf=date;
       return json(insights,200,{
         'Server-Timing':'member;dur='+lookupMs.toFixed(1)+
           ', insights;dur='+(performance.now()-start-lookupMs).toFixed(1),
@@ -1488,7 +1497,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '97ea96661cdc9de4'],
+  ['/fit-app.js', '97ea9d89fa8075ec'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

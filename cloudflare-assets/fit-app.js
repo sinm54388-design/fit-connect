@@ -5014,15 +5014,16 @@
     function trainerMemoSignature() {
       const messages = (state.record?.memos || []).filter(m => m.from === 'trainer');
       const last = messages[messages.length - 1];
-      if (!last) return '';
+      const notes = [state.record?.headerMessage,state.record?.feedback?.workout,state.record?.feedback?.diet].map(v=>String(v||'').trim());
+      if (!last && !notes.some(Boolean)) return '';
       // Persist only a compact fingerprint, never the member's message text.
-      const source = String(last.id || '') + '|' + String(last.time || '') + '|' + String(last.text || '');
+      const source = JSON.stringify([notes,last?.id||'',last?.time||'',last?.text||'']);
       let hash = 2166136261;
       for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
       return (hash >>> 0).toString(36);
     }
     function feedbackSeenKey() {
-      return 'fit_feedback_seen_v1_' + encodeURIComponent(state.memberName || '');
+      return 'fit_feedback_seen_v2_' + encodeURIComponent(state.memberName || '') + '_' + state.selectedDate;
     }
     function hasUnreadFeedback() {
       const signature = trainerMemoSignature();
@@ -5402,6 +5403,7 @@
         const prioritizeHomework = homework.length > 0 && !ptCount && !isPtDay;
         const showMission = homework.length > 0;
         const showUpcomingPt = isPtDay && !ptCount;
+        const nextPt = state.insights?.scheduleAsOf === state.selectedDate && state.insights?.nextPt?.date > state.selectedDate ? state.insights.nextPt : null;
         const missionLabel = `오늘의 개인 운동 숙제 (${completedHomework}/${homework.length})`;
         const missionTitle = pendingRoutine
           ? pendingRoutine.name
@@ -5444,6 +5446,8 @@
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
             ${prioritizeHomework ? missionCard : ptDiaryCard}
+            ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
+            ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 
             <!-- Hero Card -->
             <section class="hero-navy rounded-[26px] p-5 text-white shadow-[0_14px_30px_rgba(30,58,138,0.28)]">
@@ -5496,6 +5500,11 @@
                 <button type="button" id="home-quick-workout" class="tap-scale p-3 rounded-2xl bg-[#EFF6FF] text-left"><p class="text-[13px] font-extrabold text-[#1D4ED8]">🏋️ 운동 기록</p><p class="text-[11px] text-[#475569] mt-1">${wr.done}/${wr.total} 종목 · 세트 체크</p></button>
                 <button type="button" id="home-quick-diet" class="tap-scale p-3 rounded-2xl bg-[#F0FDFA] text-left"><p class="text-[13px] font-extrabold text-[#0F766E]">🥗 식단 기록</p><p class="text-[11px] text-[#475569] mt-1">${ds.loggedCount}/4 끼니 · 사진 등록</p></button>
               </div>
+              <div class="pt-2 space-y-2.5 border-t border-[#DBEAFE]">
+              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">운동</span><div class="grid grid-cols-2 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="workout" data-val="done" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.workout === 'done' ? 'bg-[#1D4ED8] text-white' : 'text-[#6B7280]'}">했어요</button><button type="button" data-grp="workout" data-val="rest" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.workout === 'rest' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">회복</button></div></div>
+              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">식단</span><div class="grid grid-cols-2 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="diet" data-val="done" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.diet === 'done' ? 'bg-[#0F766E] text-white' : 'text-[#6B7280]'}">지켰어요</button><button type="button" data-grp="diet" data-val="partial" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.diet === 'partial' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">조절 중</button></div></div>
+              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">컨디션</span><div class="grid grid-cols-3 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="mood" data-val="good" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'good' ? 'bg-[#1D4ED8] text-white' : 'text-[#6B7280]'}">좋음</button><button type="button" data-grp="mood" data-val="normal" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'normal' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">보통</button><button type="button" data-grp="mood" data-val="tired" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'tired' ? 'bg-[#0F766E] text-white' : 'text-[#6B7280]'}">피곤</button></div></div>
+              </div>
             </section>
 
             ${!prioritizeHomework && showMission ? missionCard : ''}
@@ -5517,13 +5526,6 @@
             <!-- Compact 1-Line Water Bar -->
             ${renderCompactWaterBar(ds)}
 
-            <!-- Compact Today Check -->
-            <section class="bg-white rounded-[24px] p-5 shadow-[0_4px_20px_rgba(15,23,42,0.04)] space-y-3">
-              <div class="flex items-center justify-between"><h2 class="text-[16px] font-bold text-[#111827]">오늘 상태 체크</h2><span class="text-[12px] font-bold text-[#1D4ED8]">${checkedCount}/3</span></div>
-              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">운동</span><div class="grid grid-cols-2 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="workout" data-val="done" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.workout === 'done' ? 'bg-[#1D4ED8] text-white' : 'text-[#6B7280]'}">했어요</button><button type="button" data-grp="workout" data-val="rest" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.workout === 'rest' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">회복</button></div></div>
-              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">식단</span><div class="grid grid-cols-2 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="diet" data-val="done" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.diet === 'done' ? 'bg-[#0F766E] text-white' : 'text-[#6B7280]'}">지켰어요</button><button type="button" data-grp="diet" data-val="partial" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.diet === 'partial' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">조절 중</button></div></div>
-              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">컨디션</span><div class="grid grid-cols-3 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="mood" data-val="good" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'good' ? 'bg-[#1D4ED8] text-white' : 'text-[#6B7280]'}">좋음</button><button type="button" data-grp="mood" data-val="normal" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'normal' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">보통</button><button type="button" data-grp="mood" data-val="tired" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'tired' ? 'bg-[#0F766E] text-white' : 'text-[#6B7280]'}">피곤</button></div></div>
-            </section>
             <details class="rounded-[22px] bg-white p-4 shadow-sm">
               <summary class="cursor-pointer text-[12px] font-extrabold text-[#475569]">📊 상세 통계 · 운동 달성률 · 칼로리 보기</summary>
               <div class="mt-3">
@@ -5793,6 +5795,7 @@
       }
 
       const memos = state.record.memos || [];
+      const feedbackNotes = [...new Set([state.record.headerMessage,state.record.feedback?.workout,state.record.feedback?.diet].map(v=>String(v||'').trim()).filter(Boolean))];
       return `
         <div class="space-y-3.5 animate-in">
           <div class="bg-white rounded-[24px] p-5 space-y-2.5">
@@ -5807,6 +5810,7 @@
               <input id="member-vid-file" type="file" class="hidden" />
               <span>파일에서 영상 선택</span>
             </label>
+            ${feedbackNotes.map(note=>`<div class="p-3.5 rounded-2xl bg-[#EFF6FF]"><p class="text-[11px] font-bold text-[#1D4ED8]">코치 피드백</p><p class="text-[13px] text-[#374151] mt-1">${escapeHtml(note)}</p></div>`).join('')}
             ${memos.length ? memos.map(f => `
               <div class="p-3.5 rounded-2xl ${f.from === 'trainer' ? 'bg-[#EFF6FF]' : 'bg-[#F4F6F9]'}">
                 <div class="flex justify-between text-[11px] mb-1">
@@ -5851,6 +5855,7 @@
       const videoWaiting = list.reduce((n, m) => n + (Number(m.directPendingVideos) || 0), 0);
       const pendingVideoMembers = list.filter(m => Number(m.directPendingVideos || 0) > 0);
       const weeklyActiveMembers = list.filter(m => Number(m.weeklyActiveDays || 0) > 0).length;
+      const scheduled = list.filter(m=>m.ptScheduled===true).sort((a,b)=>String(a.ptTime||'99:99').localeCompare(String(b.ptTime||'99:99')) || a.name.localeCompare(b.name,'ko'));
 
       if (state.coachTab === 'coaching') {
         let filtered = list;
@@ -5873,6 +5878,7 @@
 
         return `
           <div class="space-y-3.5 animate-in">
+            <section class="bg-white rounded-[24px] p-4 space-y-2.5 shadow-sm"><div class="flex items-center justify-between"><h2 class="text-[16px] font-extrabold text-[#111827]">${state.selectedDate === getTodayKST() ? '오늘의 PT 수업' : '선택 날짜 PT 수업'}</h2><span class="text-[12px] font-bold text-[#475569]">${scheduled.length}명</span></div>${scheduled.length ? scheduled.map(m=>`<button type="button" data-cname="${escapeHtml(m.name)}" class="c-detail-btn tap-scale w-full flex items-center gap-3 bg-[#F4F6F9] rounded-xl px-3 py-3 text-left"><span class="text-[14px] font-extrabold text-[#1D4ED8] shrink-0">${escapeHtml(m.ptTime||'시간 미정')}</span><span class="flex-1 min-w-0 text-[14px] font-bold text-[#111827]">${escapeHtml(m.name)} 회원님</span><span class="text-[11px] font-bold text-[#0F766E] shrink-0">${m.ptCompleted ? '일지 보기 ›' : '일지 작성 ›'}</span></button>`).join('') : '<p class="text-[12px] text-[#475569]">등록된 PT 일정이 없습니다.</p>'}</section>
             <section class="hero-navy rounded-[26px] p-5 text-white space-y-3.5">
               <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-[#5EEAD4]">${state.selectedDate} 코칭 브리핑</span>
@@ -6016,6 +6022,7 @@
 
     function renderAll() {
       try {
+        if(state.appMode==='member' && state.memberTab==='feedback' && !state.loading && !state.dayReadError) markFeedbackSeen();
         renderHeader();
         renderBottomNav();
         const main = document.getElementById('main-content');
@@ -6140,6 +6147,7 @@
         });
       });
 
+      document.getElementById('home-unread-feedback')?.addEventListener('click',()=>{state.memberTab='feedback';markFeedbackSeen();renderAll();window.scrollTo({top:0,behavior:'smooth'});});
       for (const id of ['home-pt-diary', 'btn-home-mission', 'home-pt-schedule']) {
         document.getElementById(id)?.addEventListener('click', async () => {
           let diaryDate = id === 'home-pt-diary' ? document.getElementById(id)?.dataset.diaryDate : '';

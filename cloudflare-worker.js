@@ -428,12 +428,14 @@ async function buildOverview(supaGet,date,base) {
       if(rows.length<size)return counts;
     }
   })();
-  const [allMembers,firstPage,directCounts,coachSaved]=await Promise.all([
+  const [allMembers,firstPage,directCounts,coachSaved,mealSaved]=await Promise.all([
     supaGet('/rest/v1/fit_members?select=id,name&is_archived=eq.false&order=name.asc&limit=1000','overview'),
     supaGet(prefix+'&offset=0','overview'),directPending,
-    supaGet('/rest/v1/fit_coach_feedback?select=member_id,workout_feedback,diet_feedback&record_date=eq.'+date+'&limit=1000','overview_feedback')
+    supaGet('/rest/v1/fit_coach_feedback?select=member_id,workout_feedback,diet_feedback&record_date=eq.'+date+'&limit=1000','overview_feedback'),
+    supaGet('/rest/v1/fit_meal_feedback?select=member_id,meal_key,feedback&record_date=eq.'+date+'&limit=4000','overview_meal_feedback')
   ]);
   const savedMap=new Map(coachSaved.map(x=>[String(x.member_id),x]));
+  const mealMap=new Map(mealSaved.map(x=>[String(x.member_id)+'|'+x.meal_key,x.feedback]));
   if(allMembers.length===1000)throw Error('too many members for overview');
   const result=new Map();
   for(const row of allMembers) {
@@ -481,7 +483,7 @@ async function buildOverview(supaGet,date,base) {
           {workout:savedMap.get(String(record.member_id)).workout_feedback,diet:savedMap.get(String(record.member_id)).diet_feedback}:{})};
         const fw=!!String(feedback.workout||'').trim(),fd=!!String(feedback.diet||'').trim();
         item.pendingWorkout||=(completed||reflection)&&!fw;
-        item.pendingDiet||=hasDiet&&!fd;
+        item.pendingDiet||=['breakfast','lunch','dinner','snack'].some(k=>{const f=diet[k]||{};return (String(f.desc||'').trim()||Number(f.cal)>0||f.photos?.length||f.foods?.length)&&!String(mealMap.get(String(record.member_id)+'|'+k)||'').trim();});
         item.feedbackDone||=fw||fd;
       }
     }
@@ -680,7 +682,7 @@ async function handleRecords(request,env) {
       await validCoachCookie(request,env))
     input.password=env.TRAINER_PASSWORD;
   const directVideo=['directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','directVideoDelete'].includes(action);
-  if(!['read','verify','trainerOverview','trainerVideoQueue','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave'].includes(action)&&!directVideo)
+  if(!['read','verify','trainerOverview','trainerVideoQueue','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave'].includes(action)&&!directVideo)
     return json({status:'error',code:'read_only'},405);
   const member=String(input.member||'').trim();
   // Older magazine clients omitted the date. Use today in Korea for legacy link verification.
@@ -753,7 +755,7 @@ async function handleRecords(request,env) {
       return json({status:'success'},200,cookie?{'Set-Cookie':cookie}:{});
     }
   }
-  const needsMember=directVideo||action==='coachPtWeek'||action==='assessmentList'||action==='assessmentSave'||action==='read'||action==='workoutHistory'||action==='memberInsights'||action==='videoPlaybackUrl'||action==='dailyCheckin'||action==='dietSave'||action==='dietPhotoDelete'||action==='coachFeedbackSave';
+  const needsMember=directVideo||action==='coachPtWeek'||action==='assessmentList'||action==='assessmentSave'||action==='read'||action==='workoutHistory'||action==='memberInsights'||action==='videoPlaybackUrl'||action==='dailyCheckin'||action==='dietSave'||action==='dietPhotoDelete'||action==='coachFeedbackSave'||action==='coachMealFeedbackSave';
   if(!validDay(date)||(needsMember&&(!member||member.length>100)))
     return json({status:'error',code:'invalid_query'},400);
   const month=input.month===undefined||input.month===''?date.slice(0,7):input.month;
@@ -788,7 +790,7 @@ async function handleRecords(request,env) {
     step=label||step;
     const response=await fetch(base+path,{method,headers:{
       apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),'Content-Type':'application/json',
-      Prefer:(path.includes('/fit_meal_photos?')||path.includes('/fit_coach_feedback?')||path.includes('/fit_coach_member_prefs?'))?'return=representation,resolution=merge-duplicates':'return=representation'
+      Prefer:(path.includes('/fit_meal_photos?')||path.includes('/fit_coach_feedback?')||path.includes('/fit_meal_feedback?')||path.includes('/fit_coach_member_prefs?'))?'return=representation,resolution=merge-duplicates':'return=representation'
     },body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
     if(!response.ok){
       let detail='';try{const body=await response.json();detail=clean(body?.message||body?.error||body?.code);}catch{}
@@ -1093,6 +1095,14 @@ async function handleRecords(request,env) {
       }
       return json({status:'error',code:'checkin_conflict'},409);
     }
+    if(action==='coachMealFeedbackSave'){
+      if(input.password===undefined)return json({status:'denied',code:'trainer_only'},403);
+      const mealKey=input.mealKey, feedback=typeof input.feedback==='string'?input.feedback.trim():null;
+      if(!['breakfast','lunch','dinner','snack'].includes(mealKey)||feedback===null||feedback.length>3000)return json({status:'error',code:'invalid_meal_feedback'},400);
+      const rows=await supaWrite('/rest/v1/fit_meal_feedback?on_conflict=member_id,record_date,meal_key','POST',{member_id:memberId,record_date:date,meal_key:mealKey,feedback,updated_at:new Date().toISOString()},'meal_feedback_save');
+      if(rows?.[0]?.feedback!==feedback)return json({status:'error',code:'save_unconfirmed'},502);
+      return json({status:'success',feedback});
+    }
     if(action==='coachFeedbackSave'){
       // Only trainers may publish coaching feedback, never member sessions.
       if(input.password===undefined)return json({status:'denied',code:'trainer_only'},403);
@@ -1377,6 +1387,8 @@ async function handleRecords(request,env) {
         encodeURIComponent(memberId)+'&record_date=eq.'+date+'&limit=1','coach_feedback')
     ]);
     const result={...(daily[0]?.data||{})};
+    const mealFeedbackRows=await supaGet('/rest/v1/fit_meal_feedback?select=meal_key,feedback&member_id=eq.'+encodeURIComponent(memberId)+'&record_date=eq.'+date+'&limit=4','meal_feedback');
+    result.mealFeedback=Object.fromEntries(mealFeedbackRows.map(x=>[x.meal_key,x.feedback]));
     delete result.nativeDaily;
     if(nativeAccount?.worker_link_sha256 || managed?.worker_link_sha256) result.nativeDaily=true;
     const diet={...(result.diet||{})};
@@ -1517,7 +1529,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '20261207-coach-sync-3'],
+  ['/fit-app.js', '20261207-meal-feedback-4'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

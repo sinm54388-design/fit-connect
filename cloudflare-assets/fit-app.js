@@ -1761,6 +1761,7 @@
         ...(getPtSchedule(asObj) ?? getPtSchedule(recObj)),
         dailyCheckin: { ...baseDaily.dailyCheckin, ...recObj.dailyCheckin },
         diet: mergeDietRecords(asObj?.diet, recObj?.diet, recObj?.deletedPhotoMeals || []),
+        mealFeedback: recObj.mealFeedback || {},
         ...(recObj.coachFeedbackStored ? { headerMessage: recObj.headerMessage, feedback: recObj.feedback } : {})
       };
 
@@ -1768,6 +1769,7 @@
         const d = chosenDaily;
         state.record = {
           headerMessage: d.headerMessage || '',
+          mealFeedback: d.mealFeedback || {},
           routines: Array.isArray(d.routines) ? d.routines : [],
           reflection: d.reflection || { good: '', bad: '' },
           diet: {
@@ -4405,6 +4407,7 @@
         ...(getPtSchedule(asObj) ?? getPtSchedule(recObj)),
         diet: mergedCoachDiet,
         ...(asObj && hasDietData(asObj) ? { feedback: asObj.feedback || baseChosen?.feedback, memos: (Array.isArray(asObj.memos) && asObj.memos.length) ? asObj.memos : baseChosen?.memos } : {}),
+        mealFeedback: recObj?.mealFeedback || {},
         ...(recObj?.coachFeedbackStored
           ? { headerMessage: recObj.headerMessage, feedback: recObj.feedback }
           : {})
@@ -4675,7 +4678,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261207-coach-sync-3').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261207-meal-feedback-4').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -5025,7 +5028,7 @@
     function trainerMemoSignature() {
       const messages = (state.record?.memos || []).filter(m => m.from === 'trainer');
       const last = messages[messages.length - 1];
-      const notes = [state.record?.headerMessage,state.record?.feedback?.workout,state.record?.feedback?.diet].map(v=>String(v||'').trim());
+      const notes = [state.record?.headerMessage,state.record?.feedback?.workout,state.record?.feedback?.diet,...['breakfast','lunch','dinner','snack'].map(k=>state.record?.mealFeedback?.[k])].map(v=>String(v||'').trim());
       if (!last && !notes.some(Boolean)) return '';
       // Persist only a compact fingerprint, never the member's message text.
       const source = JSON.stringify([notes,last?.id||'',last?.time||'',last?.text||'']);
@@ -5682,7 +5685,7 @@
             <div class="card-teal rounded-[24px] p-5 text-white">
               <p class="text-[12px] font-bold text-white/80">오늘 섭취 칼로리</p>
               <p class="text-[28px] font-extrabold tabular-nums mt-1">${ds.kcal.toLocaleString()} <span class="text-[14px] font-medium text-white/80">/ ${state.targetKcal.toLocaleString()} kcal</span></p>
-              ${state.record.feedback?.diet ? `<p class="mt-2.5 p-2.5 rounded-xl bg-white/15 text-[12px]">코치 식단 피드백: "${escapeHtml(state.record.feedback.diet)}"</p>` : ''}
+              ${state.record.feedback?.diet ? `<p class="mt-2.5 p-2.5 rounded-xl bg-white/15 text-[12px]">공통 식단 피드백 (끼니 미지정): "${escapeHtml(state.record.feedback.diet)}"</p>` : ''}
             </div>
             ${renderWaterWidget(ds)}
             ${[['breakfast', '아침'], ['lunch', '점심'], ['dinner', '저녁'], ['snack', '간식']].map(([key, label]) => {
@@ -5711,6 +5714,7 @@
                       <button type="button" data-meal-photo-key="${key}" data-meal-photo-label="${label}" class="member-photo-delete-btn tap-scale shrink-0 px-2.5 py-2 rounded-lg text-red-600 text-[11px] font-bold">사진 삭제</button>
                     </div>
                   ` : ''}
+                  ${state.record.mealFeedback?.[key] ? `<div class="rounded-xl bg-[#F0FDFA] p-3"><p class="text-[11px] font-bold text-[#0F766E]">명진 트레이너의 ${label} 피드백</p><p class="mt-1 text-[13px] whitespace-pre-wrap text-[#111827]">${escapeHtml(state.record.mealFeedback[key])}</p></div>` : ''}
                 </div>
               `;
             }).join('')}
@@ -5821,6 +5825,7 @@
               <input id="member-vid-file" type="file" class="hidden" />
               <span>파일에서 영상 선택</span>
             </label>
+            ${[['breakfast','아침'],['lunch','점심'],['dinner','저녁'],['snack','간식']].filter(([k])=>state.record.mealFeedback?.[k]).map(([k,label])=>`<div class="p-3 rounded-xl bg-[#F0FDFA]"><p class="text-xs font-bold text-[#0F766E]">${label} 식단 피드백</p><p class="text-sm mt-1">${escapeHtml(state.record.mealFeedback[k])}</p></div>`).join('')}
             ${feedbackNotes.map(note=>`<div class="p-3.5 rounded-2xl bg-[#EFF6FF]"><p class="text-[11px] font-bold text-[#1D4ED8]">코치 피드백</p><p class="text-[13px] text-[#374151] mt-1">${escapeHtml(note)}</p></div>`).join('')}
             ${memos.length ? memos.map(f => `
               <div class="p-3.5 rounded-2xl ${f.from === 'trainer' ? 'bg-[#EFF6FF]' : 'bg-[#F4F6F9]'}">

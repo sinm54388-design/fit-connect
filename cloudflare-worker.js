@@ -654,14 +654,14 @@ async function handleRecords(request,env) {
   const requestStarted=performance.now();
   const rejected=validateJsonPost(request);
   if(rejected)return rejected;
-  if(Number(request.headers.get('content-length')||0)>131072)
+  if(Number(request.headers.get('content-length')||0)>450000)
     return json({status:'error',code:'too_large'},413);
   let input;
   try{input=await request.json();}catch{return json({status:'error',code:'invalid_json'},400);}
   // Content-Length can be absent (chunked transfer); enforce the limit after parsing too.
   if(!input||typeof input!=='object'||Array.isArray(input))
     return json({status:'error',code:'invalid_json'},400);
-  if(JSON.stringify(input).length>131072)return json({status:'error',code:'too_large'},413);
+  if(JSON.stringify(input).length>(input.action==='dietSave'?450000:131072))return json({status:'error',code:'too_large'},413);
   let action=input?.action;
   let includeMemberSession=false;
   let legacyDaily;
@@ -1108,7 +1108,7 @@ async function handleRecords(request,env) {
             return json({status:'error',code:'invalid_photos'},400);
           for(const photo of rawDiet[k].photos){
             const src=typeof photo==='string'?photo:(photo?.url||photo?.src||photo?.data||'');
-            if(typeof src!=='string'||src.length>95000||
+            if(typeof src!=='string'||src.length>320000||
               !(src.startsWith('data:image/jpeg;base64,')||src.startsWith('data:image/png;base64,')||
                 src.startsWith('data:image/webp;base64,')||src.startsWith('https://')||src.startsWith('direct:')))
               return json({status:'error',code:'invalid_photo'},400);
@@ -1488,7 +1488,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '9311265f2a01b4d8'],
+  ['/fit-app.js', 'fdf2c55f06f54da1'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

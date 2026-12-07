@@ -654,7 +654,7 @@
       };
     }
 
-    // Client-side Image Compression (fits Google Sheets 50k cell limit safely)
+    // Meal photos: high-detail JPEG with bounded encoded upload size.
     function compressImageFile(file) {
       return new Promise((resolve, reject) => {
         const source = URL.createObjectURL(file);
@@ -662,17 +662,22 @@
         img.onload = () => {
           const canvas = document.createElement('canvas');
           const encodeAt = (maxW, quality) => {
-            const scale = Math.min(1, maxW / img.width);
+            const scale = Math.min(1, maxW / Math.max(img.width, img.height));
             canvas.width = Math.max(1, Math.round(img.width * scale));
             canvas.height = Math.max(1, Math.round(img.height * scale));
             canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
             return canvas.toDataURL('image/jpeg', quality);
           };
           try {
-            let out = encodeAt(400, 0.5);
-            if (out.length > 18000) out = encodeAt(320, 0.42);
-            if (out.length > 22000) out = encodeAt(260, 0.35);
-            resolve(out);
+            const limit = 320000;
+            for (const [size, quality] of [[1600, 0.85], [1600, 0.78], [1280, 0.8], [1280, 0.7], [1000, 0.75], [800, 0.65], [640, 0.55], [480, 0.45]]) {
+              const out = encodeAt(size, quality);
+              if (out.startsWith('data:image/jpeg;base64,') && out.length <= limit) {
+                resolve(out);
+                return;
+              }
+            }
+            reject(new Error('사진의 용량을 줄이지 못했어요'));
           } catch (error) {
             reject(error);
           } finally {
@@ -1061,7 +1066,7 @@
         delete payload.session;
       }
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutMs = (payload?.action === 'directVideoBegin' || payload?.action === 'directVideoFinish' || payload?.action === 'memberSession') ? 25000 : 12000;
+      const timeoutMs = (payload?.action === 'directVideoBegin' || payload?.action === 'directVideoFinish' || payload?.action === 'memberSession' || (payload?.action === 'dietSave' && Object.values(payload.diet || {}).some(meal => meal?.photos?.length))) ? 25000 : 12000;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
       try {
         let res;

@@ -657,14 +657,14 @@ async function handleRecords(request,env) {
   const requestStarted=performance.now();
   const rejected=validateJsonPost(request);
   if(rejected)return rejected;
-  if(Number(request.headers.get('content-length')||0)>450000)
+  if(Number(request.headers.get('content-length')||0)>1400000)
     return json({status:'error',code:'too_large'},413);
   let input;
   try{input=await request.json();}catch{return json({status:'error',code:'invalid_json'},400);}
   // Content-Length can be absent (chunked transfer); enforce the limit after parsing too.
   if(!input||typeof input!=='object'||Array.isArray(input))
     return json({status:'error',code:'invalid_json'},400);
-  if(JSON.stringify(input).length>(input.action==='dietSave'?450000:131072))return json({status:'error',code:'too_large'},413);
+  if(JSON.stringify(input).length>(input.action==='dietSave'?1400000:131072))return json({status:'error',code:'too_large'},413);
   let action=input?.action;
   let includeMemberSession=false;
   let legacyDaily;
@@ -1107,7 +1107,7 @@ async function handleRecords(request,env) {
         if(!rawDiet[k]||typeof rawDiet[k]!=='object'||Array.isArray(rawDiet[k]))
           return json({status:'error',code:'invalid_meal'},400);
         if(rawDiet[k].photos!==undefined){
-          if(!Array.isArray(rawDiet[k].photos)||rawDiet[k].photos.length>1)
+          if(!Array.isArray(rawDiet[k].photos)||rawDiet[k].photos.length>4)
             return json({status:'error',code:'invalid_photos'},400);
           for(const photo of rawDiet[k].photos){
             const src=typeof photo==='string'?photo:(photo?.url||photo?.src||photo?.data||'');
@@ -1146,12 +1146,12 @@ async function handleRecords(request,env) {
         // cannot erase them by replacing fit_daily_records.data.
         for(const k of ['breakfast','lunch','dinner','snack']){
           const photos=rawDiet[k]?.photos;
-          const candidate=Array.isArray(photos)?photos[0]:null;
-          const src=typeof candidate==='string'?candidate:(candidate?.url||candidate?.src||candidate?.data||'');
-          if(src && (src.startsWith('data:image/jpeg;base64,') || src.startsWith('data:image/png;base64,') || src.startsWith('data:image/webp;base64,') || src.startsWith('https://'))){
+          const sources=Array.isArray(photos)?photos.map(candidate=>typeof candidate==='string'?candidate:(candidate?.url||candidate?.src||candidate?.data||'')):[];
+          if(sources.length){
+            const src=sources.length===1?sources[0]:JSON.stringify(sources);
             const photosWritten=await supaWrite('/rest/v1/fit_meal_photos?on_conflict=member_id,record_date,meal_key','POST',
               {member_id:memberId,record_date:date,meal_key:k,photo:src,updated_at:new Date().toISOString()},'meal_photo_write');
-            if(!photosWritten?.length)return json({status:'error',code:'photo_write_unconfirmed'},502);
+            if(!photosWritten?.length||photosWritten[0].photo!==src)return json({status:'error',code:'photo_write_unconfirmed'},502);
           }
         }
         // Photo data is rehydrated from fit_meal_photos on reads. Avoid
@@ -1161,7 +1161,7 @@ async function handleRecords(request,env) {
           if(compactDiet[k]&&typeof compactDiet[k]==='object'&&rawDiet[k]){
             const candidate=rawDiet[k].photos?.[0];
             const src=typeof candidate==='string'?candidate:(candidate?.url||candidate?.src||candidate?.data||'');
-            if(src.startsWith('data:image/')||src.startsWith('https://'))
+            if(src)
               compactDiet[k]={...compactDiet[k],photos:[]};
           }
         }
@@ -1364,7 +1364,7 @@ async function handleRecords(request,env) {
     for(const item of photoRows){
       if(!['breakfast','lunch','dinner','snack'].includes(item.meal_key))continue;
       if(!item.photo)deletedPhotoMeals.push(item.meal_key);
-      diet[item.meal_key]={...(diet[item.meal_key]||{}),photos:item.photo?[item.photo]:[],photo:''};
+      let photos=item.photo?[item.photo]:[];if(item.photo?.startsWith('[')){try{const parsed=JSON.parse(item.photo);if(Array.isArray(parsed)&&parsed.every(x=>typeof x==='string'))photos=parsed.slice(0,4);}catch{}} diet[item.meal_key]={...(diet[item.meal_key]||{}),photos,photo:''};
     }
     if(photoRows.length)result.diet=diet;
     if(deletedPhotoMeals.length)result.deletedPhotoMeals=deletedPhotoMeals;
@@ -1497,7 +1497,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '20261207-efficiency-1'],
+  ['/fit-app.js', '20261207-complete-2'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

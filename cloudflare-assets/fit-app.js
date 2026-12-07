@@ -1133,6 +1133,10 @@
       return res.json();
     }
 
+    function extractPhotoSources(meal) {
+      const values=Array.isArray(meal?.photos)&&meal.photos.length?meal.photos:[meal?.photo];
+      return values.map(raw=>typeof raw==='string'?raw:raw?.url||raw?.src||raw?.data||'').filter(Boolean).slice(0,4);
+    }
     function extractPhotoSrc(meal) {
       if (!meal || typeof meal !== 'object') return '';
       const raw = (Array.isArray(meal.photos) && meal.photos[0]) || meal.photo || '';
@@ -1155,7 +1159,7 @@
         // This also covers manual descriptions and calories (not just foods).
         const mergedMeal = { ...pm, ...sm };
         if (Array.isArray(sm.foods)) mergedMeal.foods = sm.foods;
-        if (sPhoto || pPhoto) mergedMeal.photos = [sPhoto || pPhoto];
+        if (sPhoto || pPhoto) mergedMeal.photos = extractPhotoSources(sPhoto ? sm : pm);
         if (deletedPhotoMeals.includes(k)) {
           mergedMeal.photos = [];
           mergedMeal.photo = '';
@@ -2799,6 +2803,7 @@
       const memberLink = document.getElementById('member-link-copy-value');
       if (memberLink) memberLink.value = '';
       document.getElementById('modal-body')?.querySelectorAll('video').forEach(video => video.pause());
+      if(coachReturnScroll!==null){const at=coachReturnScroll;coachReturnScroll=null;requestAnimationFrame(()=>window.scrollTo(0,at));}
     }
 
     // --- Metrics & Visual SVGs ---
@@ -3039,7 +3044,7 @@
       const recordsAuth = auth.password ? auth : state.session ? { session: state.session } : auth;
       const result = await postRecords({
         action: 'dietSave', member, date, ...recordsAuth,
-        diet: { [mealKey]: { ...meal, ...(newPhoto ? { photos: [newPhoto] } : {}) } }
+        diet: { [mealKey]: { ...meal, ...(newPhoto ? { photos: Array.isArray(newPhoto)?newPhoto:[newPhoto] } : {}) } }
       });
       if (result?.status !== 'success') throw Error('식단 서버 저장 실패');
       const saved = result.data?.diet?.[mealKey];
@@ -3120,7 +3125,8 @@
         { tag: '단백질·간식', cal: '220', carb: '12', prot: '26', fat: '6', desc: '프로틴 쉐이크 · 견과류' }
       ];
       let foodLookup = [];
-      let compressedPhoto = extractPhotoSrc(m);
+      let photoList = extractPhotoSources(m);
+      let compressedPhoto = photoList[0] || '';
       let hasNewPhoto = false;
       let photoProcessing = false;
       let savingMeal = false;
@@ -3130,11 +3136,12 @@
         <div class="space-y-4">
           <div>
             <label class="tap-scale w-full py-3 px-4 rounded-2xl border-2 border-dashed ${compressedPhoto ? 'border-[#0F766E] bg-[#F0FDFA] text-[#0F766E]' : 'border-gray-200 bg-[#F4F6F9] text-[#4B5563]'} flex items-center justify-center gap-2 text-[13px] font-bold cursor-pointer">
-              <input id="meal-photo-input" type="file" accept="image/*" class="hidden" />
+              <input id="meal-photo-input" type="file" accept="image/*" multiple class="hidden" />
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-              <span id="photo-status-txt">${compressedPhoto ? '식단 사진 준비됨 ✓ (변경하려면 터치)' : '사진 1장 첨부 (자동 압축)'}</span>
+              <span id="photo-status-txt">${compressedPhoto ? '사진 '+photoList.length+'장 · 추가 선택' : '사진 최대 4장 첨부 (자동 압축)'}</span>
             </label>
             <img id="meal-photo-preview" ${compressedPhoto.startsWith('direct:') ? `data-directimg="${escapeHtml(compressedPhoto)}" data-directmember="${escapeHtml(state.memberName)}"` : `src="${escapeHtml(compressedPhoto)}"`} alt="식단 사진" class="${compressedPhoto ? '' : 'hidden'} mt-2 w-full h-36 object-cover rounded-2xl" />
+            <div id="meal-extra-photos" class="grid grid-cols-3 gap-2">${photoList.slice(1).map((src,i)=>renderDirectOrImg(src,`식단 사진 ${i+2}`,state.memberName,'w-full h-20 object-cover rounded-xl')).join('')}</div>
             ${compressedPhoto ? '<button type="button" id="meal-delete-photo" class="mt-2 w-full py-2.5 rounded-xl bg-red-50 text-red-700 text-[12px] font-bold">사진만 삭제하기</button>' : ''}
           </div>
 
@@ -3277,21 +3284,22 @@
         }
       });
       photoInput.addEventListener('change', async e => {
-        const f = e.target.files?.[0];
-        if (!f || photoProcessing || savingMeal) return;
+        const files = Array.from(e.target.files || []);
+        if (!files.length || photoProcessing || savingMeal) return;
+        if(files.length+photoList.length>4){photoInput.value='';showToast('한 끼에 사진은 최대 4장까지 등록할 수 있어요.');return;}
         photoInput.value = '';
         photoProcessing = true;
         setMealControlsDisabled(true);
         photoStatus.textContent = '사진 최적화 중…';
         submitBtn.textContent = '사진 준비 중…';
         try {
-          compressedPhoto = await compressImageFile(f);
+          const prepared=[];for(const file of files)prepared.push(await compressImageFile(file));
+          photoList=[...photoList,...prepared];compressedPhoto=photoList[0];
           hasNewPhoto = true;
-          delete photoPreview.dataset.directimg;
-          delete photoPreview.dataset.hydrated;
-          photoPreview.src = compressedPhoto;
+          if(!compressedPhoto.startsWith('direct:')){delete photoPreview.dataset.directimg;delete photoPreview.dataset.hydrated;photoPreview.src = compressedPhoto;}
+          document.getElementById('meal-extra-photos').innerHTML=photoList.slice(1).map((src,i)=>renderDirectOrImg(src,`식단 사진 ${i+2}`,state.memberName,'w-full h-20 object-cover rounded-xl')).join('');hydrateDirectImages();
           photoPreview.classList.remove('hidden');
-          photoStatus.textContent = '사진 첨부 준비 완료';
+          photoStatus.textContent = '사진 '+photoList.length+'장 첨부 준비 완료';
         } catch {
           photoStatus.textContent = '새 사진을 첨부하지 못했어요. 다시 선택해 주세요.';
         } finally {
@@ -3314,7 +3322,7 @@
         const member = state.memberName, date = state.selectedDate;
         const modalForm = document.getElementById('meal-form');
         try {
-          await saveMealLive(member, date, mealKey, updated, hasNewPhoto ? compressedPhoto : '');
+          await saveMealLive(member, date, mealKey, updated, hasNewPhoto ? photoList : '');
           const stillCurrent = state.memberName === member && state.selectedDate === date;
           if (stillCurrent) {
             state.record.diet[mealKey] = updated;
@@ -3637,7 +3645,7 @@
         const updated = { ...m, desc: desc || (compressedPhoto?'사진 기록':''), cal,
           ...(foodItemsChanged?{foods:foodEntries.map(v=>({...v}))}:{}),
           ...(automaticNutrition || (presetMatches ? {carb:selectedPreset.carb, prot:selectedPreset.prot, fat:selectedPreset.fat} : (changedManually ? {carb:'',prot:'',fat:''} : {}))),
-          ...(compressedPhoto ? { photos: [compressedPhoto] } : {}) };
+          ...(compressedPhoto ? { photos: photoList } : {}) };
         commitMealSave(updated, `${mealLabel} 식단 저장 완료`);
       });
     }
@@ -4665,7 +4673,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261207-complete-2').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -4675,6 +4683,7 @@
 
     async function openCoachDetailSheet(memberName, detailDate = state.selectedDate, queue = '') {
       const title = `${memberName} 회원님 · 상세 & 바로 답글`;
+      if(coachReturnScroll===null)coachReturnScroll=window.scrollY;const prefs=coachLocalPrefs();setCoachLocalPrefs({...prefs,last:memberName});
       openModal(title, '<div id="cd-loading" class="h-48 rounded-2xl skeleton"></div>');
       const loading = document.getElementById('cd-loading');
       const isCurrent = () => loading?.isConnected && document.getElementById('modal-backdrop').classList.contains('flex');
@@ -5693,8 +5702,8 @@
                   </div>
                   ${extractPhotoSrc(ml) ? `
                     <div class="flex items-center justify-between gap-3 rounded-xl bg-[#F8FAFC] p-2">
-                      <div class="flex items-center gap-2 min-w-0">
-                        ${renderDirectOrImg(extractPhotoSrc(ml), label + ' 식단', state.memberName, 'w-14 h-14 shrink-0 object-cover rounded-lg')}
+                      <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        ${extractPhotoSources(ml).map((src,i)=>renderDirectOrImg(src,label+' 식단 '+(i+1),state.memberName,'w-10 h-10 shrink-0 object-cover rounded-lg')).join('')}
                         <span class="text-[11px] font-medium text-[#475569]">식단 사진 첨부됨 ✓</span>
                       </div>
                       <button type="button" data-meal-photo-key="${key}" data-meal-photo-label="${label}" class="member-photo-delete-btn tap-scale shrink-0 px-2.5 py-2 rounded-lg text-red-600 text-[11px] font-bold">사진 삭제</button>
@@ -5830,7 +5839,11 @@
     }
 
     // --- Coach View (Slim 2-Tab Cockpit) ---
+    function coachLocalPrefs(){try{return JSON.parse(localStorage.getItem('fit_coach_layout_v1')||'{}')||{}}catch{return {}}}
+    function setCoachLocalPrefs(p){try{localStorage.setItem('fit_coach_layout_v1',JSON.stringify(p))}catch{}}
+    let coachReturnScroll=null;
     function renderCoachView() {
+      const prefs=coachLocalPrefs();const favorites=Array.isArray(prefs.favorites)?prefs.favorites:[];
       if (state.isLive && state.coachOverviewDate !== state.selectedDate && state.coachOverviewStatus) {
         const loading = state.coachOverviewStatus === 'loading';
         const login = state.coachOverviewStatus === 'login';
@@ -5859,7 +5872,8 @@
 
       if (state.coachTab === 'coaching') {
         let filtered = list;
-        if (state.coachFilter === 'pending') filtered = pendingList;
+        if (state.coachFilter === 'favorites') filtered=list.filter(m=>favorites.includes(m.name));
+        else if (state.coachFilter === 'pending') filtered = pendingList;
         else if (state.coachFilter === 'diet') filtered = pendingDietList;
         else if (state.coachFilter === 'workout') filtered = pendingWorkoutList;
         else if (state.coachFilter === 'today') filtered = todayList;
@@ -5869,6 +5883,7 @@
 
         // Sort so pending feedback members always come first
         const sorted = [...filtered].sort((a, b) => {
+          const fav=Number(favorites.includes(b.name))-Number(favorites.includes(a.name));if(fav)return fav;
           const ap = isPending(a) ? 1 : 0;
           const bp = isPending(b) ? 1 : 0;
           if (ap !== bp) return bp - ap;
@@ -5924,6 +5939,7 @@
             ` : ''}
 
             <div class="space-y-2.5">
+              <button type="button" data-cfilter="favorites" class="c-filter-btn rounded-xl bg-white p-2 text-xs font-bold">★ 즐겨찾기 ${favorites.length}명</button>
               <input id="coach-search-inp" value="${escapeHtml(state.coachSearch || '')}" placeholder="회원 이름 검색" class="w-full text-[13px] px-4 py-3 rounded-2xl bg-white shadow-sm" />
               ${pendingDietList.length ? `<button type="button" id="coach-diet-queue" class="w-full rounded-2xl bg-white p-3 text-left font-bold text-[#0F766E]">식단 대기 ${pendingDietList.length}명 연속 확인 →</button>` : ''}
               ${sorted.length ? sorted.map(m => {
@@ -5938,7 +5954,7 @@
                   <button type="button" data-cname="${escapeHtml(m.name)}" class="c-detail-btn tap-scale w-full bg-white rounded-[22px] p-4 shadow-sm text-left flex items-center justify-between gap-3">
                     <div class="min-w-0">
                       <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-[15px] font-extrabold text-[#111827]">${escapeHtml(m.name)}</span>
+                        <span class="text-[15px] font-extrabold text-[#111827]">${favorites.includes(m.name)?'★ ':''}${escapeHtml(m.name)}${prefs.last===m.name?' · 최근 관리':''}</span>
                         <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1D4ED8]">주 ${m.weeklyWorkoutDays || 0}회</span>
                         ${badges.map(bg => `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${bg.includes('미접속') ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700'}">${bg}</span>`).join('')}
                       </div>

@@ -156,6 +156,8 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           <span class="text-[13px] font-extrabold text-[#111827]">일지·피드백 날짜</span>
           <input id="cd-record-date" type="date" value="${escapeHtml(detailDate)}" class="min-w-0 rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-[14px] font-bold text-[#111827]" />
         </label>
+        <div class="flex gap-2"><button id="cd-favorite" type="button" class="flex-1 rounded-xl bg-[#F4F6F9] p-3 text-xs font-bold">☆ 즐겨찾기</button></div>
+        <details class="rounded-xl bg-[#F8FAFC] p-3" open><summary class="text-xs font-bold">회원 특이사항 · 현재 탭에 저장</summary><textarea id="cd-pinned-note" rows="2" class="mt-2 w-full rounded-lg bg-white p-2 text-sm" placeholder="수업 시 참고할 사항"></textarea></details>
         <!-- Member snapshot before lengthy details -->
         <div class="rounded-2xl p-3.5 bg-[#EFF6FF] border border-[#DBEAFE]">
           <p class="text-[12px] font-extrabold text-[#1E3A8A]">최근 7일 한눈에 보기</p>
@@ -200,7 +202,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
                 <span class="font-bold text-[#111827]">${m.label}: ${escapeHtml(m.desc || '사진 기록')}</span>
                 ${m.cal ? `<span class="font-bold text-[#0F766E] tabular-nums">${m.cal}kcal</span>` : ''}
               </div>
-              ${extractPhotoSrc(m) ? `<button type="button" data-meal-photo-view="${m.key}" aria-label="${m.label} 식단 사진 확대" class="w-full text-left">${renderDirectOrImg(extractPhotoSrc(m), m.label + ' 식단', memberName, 'w-full h-32 object-cover rounded-lg')}<span class="block text-center text-[11px] font-bold text-[#1D4ED8] py-1">🔍 사진 크게 보기</span></button><button type="button" data-meal-photo-delete="${m.key}" class="cd-meal-photo-delete w-full py-2 rounded-xl bg-red-50 text-red-700 text-[11px] font-bold">사진만 삭제</button>` : ''}
+              ${extractPhotoSrc(m) ? `<button type="button" data-meal-photo-view="${m.key}" aria-label="${m.label} 식단 사진 확대" class="w-full text-left">${renderDirectOrImg(extractPhotoSrc(m), m.label + ' 식단', memberName, 'w-full h-32 object-cover rounded-lg')}<span class="block text-center text-[11px] font-bold text-[#1D4ED8] py-1">🔍 사진 ${extractPhotoSources(m).length}장 크게 보기</span></button><button type="button" data-meal-photo-delete="${m.key}" class="cd-meal-photo-delete w-full py-2 rounded-xl bg-red-50 text-red-700 text-[11px] font-bold">사진만 삭제</button>` : ''}
             </div>
           `).join('') : '<p class="text-[12px] text-[#6B7280]">아직 오늘 올라온 식단이 없습니다.</p>'}
           <div class="flex flex-wrap gap-1 pt-1">
@@ -363,6 +365,12 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       draftRoot.prepend(restore);
       restore.onclick=()=>{for(const id of draftFields){const el=document.getElementById(id);if(el&&typeof oldDraft[id]==='string')el.value=oldDraft[id];}restore.remove();captureDraft();};
     }
+    const favoriteBtn=document.getElementById('cd-favorite');
+    const redrawFavorite=()=>{const p=coachLocalPrefs();favoriteBtn.textContent=(p.favorites||[]).includes(memberName)?'★ 즐겨찾기 해제':'☆ 즐겨찾기 추가';};
+    redrawFavorite();favoriteBtn.onclick=()=>{const p=coachLocalPrefs(),f=new Set(p.favorites||[]);if(f.has(memberName))f.delete(memberName);else f.add(memberName);setCoachLocalPrefs({...p,favorites:[...f]});redrawFavorite();};
+    const pinned=document.getElementById('cd-pinned-note');const pinKey='fit_coach_note_v1_'+encodeURIComponent(memberName);
+    try{pinned.value=sessionStorage.getItem(pinKey)||'';}catch{}
+    pinned.oninput=()=>{try{sessionStorage.setItem(pinKey,pinned.value.slice(0,1000))}catch{}};
     const datePicker = detailDateInput = document.getElementById('cd-record-date');
     datePicker.addEventListener('change', () => {
       const nextDate = datePicker.value;
@@ -410,7 +418,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     });
     document.querySelectorAll('[data-meal-photo-view]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const photos = mealList.filter(m=>extractPhotoSrc(m));
+        const photos = mealList.flatMap(m=>extractPhotoSources(m).map(src=>({...m,photos:[src],photo:''})));
         let index = photos.findIndex(m=>m.key===btn.dataset.mealPhotoView);
         if (index<0 || document.getElementById('cd-photo-viewer')) return;
         const dialog = document.createElement('dialog');

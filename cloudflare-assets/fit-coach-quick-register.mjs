@@ -201,7 +201,7 @@ export async function saveCoachSession(lesson, file, upload, api) {
 }
 
 export function validateVideoTargets(lesson, entries) {
-  if (entries.length > 3) throw new Error('영상은 한 번에 최대 3개까지 선택할 수 있어요.');
+  if (entries.length > 4) throw new Error('영상은 한 번에 최대 4개까지 선택할 수 있어요.');
   const names = new Set(lesson.exercises.map(item => item.name));
   const used = new Set();
   for (const entry of entries) {
@@ -274,7 +274,7 @@ export function openCoachQuickRegistration(api) {
         class="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-[16px]"
         placeholder="운동을 추가하면 여기에 표시돼요."></textarea>
       <p class="text-[11px] text-[#475569]">중량을 비워두면 미입력으로 저장됩니다. 기존 문장 입력도 가능해요.</p>
-      <label for="coach-quick-video" class="block text-[13px] font-bold">운동 영상 <span class="font-medium text-[#475569]">최대 3개 선택</span></label>
+      <label for="coach-quick-video" class="block text-[13px] font-bold">운동 영상 <span class="font-medium text-[#475569]">최대 4개 선택</span></label>
       <input id="coach-quick-video" type="file" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" class="w-full text-[14px]">
       <p id="coach-quick-attachment" aria-live="polite" class="hidden rounded-xl border border-[#DCE5EE] bg-[#F8FAFC] p-3 text-[13px]"></p>
       <div id="coach-quick-target-label" class="hidden space-y-2"></div>
@@ -377,10 +377,10 @@ export function openCoachQuickRegistration(api) {
     for (const entry of videoEntries) entry.preparation?.controller.abort();
     videoEntries = [];
     invalidFiles = false;
-    if (files.length > 3 || files.some(file => !file.size || file.size > 100_000_000 || !api.validVideo(file))) {
+    if (files.length > 4 || files.some(file => !file.size || file.size > 100_000_000 || !api.validVideo(file))) {
       invalidFiles = true;
       fileInput.value = '';
-      showAttachment('영상은 한 번에 최대 3개, 각각 100MB 이하 MP4, MOV, WebM만 선택해 주세요.');
+      showAttachment('영상은 한 번에 최대 4개, 각각 100MB 이하 MP4, MOV, WebM만 선택해 주세요.');
     } else {
       videoEntries = files.map(file => ({ file, exercise: '', upload: null }));
       showAttachment(files.length ? files.length + '개 첨부 완료 · 영상마다 연결할 운동을 선택해 주세요.' : '');

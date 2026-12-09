@@ -5438,7 +5438,7 @@
                 </span>
                 <span class="shrink-0 text-lg font-bold" aria-hidden="true">›</span>
               </button>`;
-        const compactPtDiary = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="tap-scale w-full rounded-2xl px-3.5 py-3 text-left flex items-center gap-3 text-white" style="background:#2456A6;border:1px solid #1E4690">
+        const compactPtDiary = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="tap-scale w-full rounded-2xl px-3.5 py-3 text-left flex items-center gap-3 text-white" style="background:#0D756C;border:1px solid #095F57">
                 <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:rgba(255,255,255,.16);color:white">${lessonIcon}</span>
                 <span class="flex-1 min-w-0">
                   <span class="block text-[14px] font-extrabold text-white">최근 PT 일지</span>

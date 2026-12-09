@@ -5465,7 +5465,6 @@
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
             ${prioritizeHomework ? missionCard : ptDiaryCard}
-            ${routines.some(r => String(r.note || '').trim()) ? `<section class="rounded-[22px] bg-white p-4 space-y-2"><h2 class="text-[14px] font-extrabold text-[#1D4ED8]">코치 핵심 큐잉</h2>${routines.filter(r => String(r.note || '').trim()).map(r => `<div class="rounded-xl bg-[#EFF6FF] p-3"><p class="text-[12px] font-bold text-[#1D4ED8]">${escapeHtml(r.name)}</p><p class="text-[13px] font-semibold text-[#111827] mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(r.note)}</p></div>`).join('')}</section>` : ''}
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 

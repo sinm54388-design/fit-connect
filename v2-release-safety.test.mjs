@@ -945,7 +945,7 @@ test('Worker retries a check-in write conflict and preserves intervening record 
   await mod.link(() => {});
   await mod.evaluate();
   const response = await mod.namespace.default.fetch(new Request('https://fixture.test/api/records', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dailyCheckin', password: 'fixture', member: 'QA', date, checkin: { mood: 'good' } })
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dailyCheckin', password: 'fixture', member: 'QA', date, checkin: { mood: 'good', cardioMinutes: 25 } })
   }), { TRAINER_PASSWORD: 'fixture', SUPABASE_URL: 'https://storage-fixture.supabase.co', SUPABASE_SECRET_KEY: 'fixture' });
   assert.equal(response.status, 200);
   const { data } = await response.json();
@@ -953,6 +953,7 @@ test('Worker retries a check-in write conflict and preserves intervening record 
   assert.equal(data.diet.water, 1000);
   assert.equal(data.dailyCheckin.diet, 'done');
   assert.equal(data.dailyCheckin.mood, 'good');
+  assert.equal(data.dailyCheckin.cardioMinutes, 25);
   assert.equal(memberLookups, 1);
 });
 
@@ -1581,4 +1582,17 @@ test('meal review check is coach-only, scoped, and supports cancel without chang
   assert.equal(cancel.status,200);assert.equal((await cancel.json()).invalidated,true);
   assert.deepEqual(calls,[{p_member:'test-member',p_date:date,p_meal:'breakfast',p_checked:true},{p_member:'test-member',p_date:date,p_meal:'breakfast',p_checked:false}]);
   assert.match(coachDetail,/data-meal-check/);assert.match(source,/신명진 트레이너가 확인했어요/);
+});
+
+test('quick registration saves separate coach cues and preserves existing notes on retry', async () => {
+  const {parseWorkout,saveCoachBatch}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const lesson=parseWorkout('테스트회원 스쿼트 40 12 3\n랫풀다운 25 15 3',new Date(),['테스트회원'],'2026-12-09');
+  lesson.exercises[0].note='발바닥 3점 지지\n천천히 하강';
+  lesson.exercises[1].note='팔꿈치를 아래로';
+  let rows=[{id:1,name:'기존 운동',note:'기존 큐잉'}];
+  const api={read:async()=>({nativeDaily:true,routines:rows}),write:async(_,__,items)=>{rows.push(...items);}};
+  await saveCoachBatch(lesson,[],api);
+  assert.deepEqual(rows.map(r=>r.note),['기존 큐잉','발바닥 3점 지지\n천천히 하강','팔꿈치를 아래로']);
+  await saveCoachBatch(lesson,[],api);
+  assert.equal(rows.length,3);
 });

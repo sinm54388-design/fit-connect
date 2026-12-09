@@ -176,6 +176,10 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           </div>
           <p class="mt-2 text-[11px] text-[#475569]">미답변 영상 ${Number(memberSummary.directPendingVideos)||0}개 · 마지막 활동 ${escapeHtml(memberSummary.lastDate||'기록 없음')}</p>
         </div>
+        <div class="rounded-2xl bg-[#EFF6FF] p-3.5 flex items-center justify-between gap-2">
+          <span class="text-[13px] font-extrabold text-[#1D4ED8]">유산소 운동 · 선택 날짜</span>
+          <span class="text-[16px] font-extrabold text-[#111827]">${Number.isInteger(chk.cardioMinutes) ? chk.cardioMinutes + '분' : '미기록'}</span>
+        </div>
         <!-- Quick Status & Handover -->
         <div class="p-3.5 rounded-2xl hero-navy text-white flex flex-col gap-2">
           <div class="min-w-0">
@@ -292,7 +296,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
                     <button type="button" data-ri="${i}" class="cd-sd-add tap-scale w-full py-1.5 rounded-xl bg-white text-[#1D4ED8] text-[11px] font-extrabold shadow-sm">+ 세트 추가</button>
                   </div>
                 ` : ''}
-                <input type="text" data-ni="${i}" value="${escapeHtml(r.note || '')}" placeholder="코치 핵심 큐잉 입력 (예: 발바닥 3점 지지, 3초 하강)" class="cd-note-inp w-full text-[11px] px-2.5 py-1.5 rounded-xl bg-white text-[#111827] focus:outline-none" />
+                <label class="block rounded-xl bg-[#EFF6FF] p-2.5"><span class="block mb-1 text-[12px] font-extrabold text-[#1D4ED8]">코치 핵심 큐잉</span><textarea rows="2" data-ni="${i}" placeholder="회원님이 기억할 자세 · 호흡 · 힘 전달 포인트" class="cd-note-inp w-full text-[16px] px-2.5 py-1.5 rounded-xl bg-white text-[#111827] focus:outline-none">${escapeHtml(r.note || '')}</textarea><span class="text-[11px] text-[#475569]">일지 저장 시 회원 화면에 바로 표시됩니다.</span></label>
                 <div class="flex items-center gap-1.5">
                   <input type="url" data-vi="${i}" value="${escapeHtml(r.videoUrl || '')}" placeholder="${r.videoId ? '📹 사진첩 영상이 연결되어 있습니다' : '🎬 영상 링크 또는 오른쪽 버튼으로 사진첩 업로드'}" class="cd-vid-inp flex-1 min-w-0 text-[11px] px-2.5 py-1.5 rounded-xl bg-white text-[#1D4ED8] focus:outline-none" />
                   <label class="tap-scale shrink-0 px-2.5 py-1.5 rounded-xl ${r.videoId ? 'card-teal text-white' : 'bg-[#EFF6FF] text-[#1D4ED8]'} text-[11px] font-extrabold cursor-pointer">

@@ -1073,8 +1073,11 @@ async function handleRecords(request,env) {
       const workout=['done','rest'].includes(raw.workout)?raw.workout:undefined;
       const diet=['done','partial'].includes(raw.diet)?raw.diet:undefined;
       const mood=['good','normal','tired'].includes(raw.mood)?raw.mood:undefined;
-      if(!workout&&!diet&&!mood)return json({status:'error',code:'invalid_checkin'},400);
-      const changes={...(workout?{workout}:{}),...(diet?{diet}:{}),...(mood?{mood}:{})};
+      const hasCardio=Object.hasOwn(raw,'cardioMinutes');
+      const cardioMinutes=raw.cardioMinutes;
+      if(hasCardio&&(!Number.isInteger(cardioMinutes)||cardioMinutes<0||cardioMinutes>1440))return json({status:'error',code:'invalid_cardio_minutes'},400);
+      if(!workout&&!diet&&!mood&&!hasCardio)return json({status:'error',code:'invalid_checkin'},400);
+      const changes={...(workout?{workout}:{}),...(diet?{diet}:{}),...(mood?{mood}:{}),...(hasCardio?{cardioMinutes}:{})};
       const table='/rest/v1/fit_daily_records';
       const scope='member_id=eq.'+encodeURIComponent(memberId)+'&record_date=eq.'+date;
       const headers={...DAILY_RECORD_WRITER,apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),'Content-Type':'application/json',Prefer:'return=representation'};
@@ -1538,7 +1541,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '2cddfa2f9dad20c2'],
+  ['/fit-app.js', 'e04d3ab2959f3c57'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

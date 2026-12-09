@@ -156,7 +156,7 @@ export async function saveCoachSession(lesson, file, upload, api) {
   const known = new Map(before.map((routine) => [String(routine.id), routine]));
   const newItems = plan.flatMap(({ name, sets }, order) => known.has(String(ids[order])) ? [] : [{
     id: ids[order], routineType: 'pt', name, weight: sets[0].weight, reps: sets[0].reps,
-    sets: String(sets.length), setDetails: sets, completedSets: sets.map(() => true), note: '', videoUrl: '',
+    sets: String(sets.length), setDetails: sets, completedSets: sets.map(() => true), note: String(lesson.exercises[order].note || '').trim(), videoUrl: '',
   }]);
   let expectedVideo = '';
   if (file) {
@@ -374,7 +374,7 @@ export function openCoachQuickRegistration(api) {
   memberInput.addEventListener('change', () => { clearReview(); updateTarget(); });
   function lock(locked) {
     busy = locked;
-    [input, memberInput, dateInput, fileInput, cameraInput, ...label.querySelectorAll('select,button'), review, save, exercise, custom, weight, reps, count, add].forEach((control) => { control.disabled = locked; });
+    [input, memberInput, dateInput, fileInput, cameraInput, ...label.querySelectorAll('select,button'), ...summary.querySelectorAll('textarea'), review, save, exercise, custom, weight, reps, count, add].forEach((control) => { control.disabled = locked; });
     updateVideoControls();
   }
   function clearReview() {
@@ -480,6 +480,20 @@ export function openCoachQuickRegistration(api) {
       item.textContent = line;
       return item;
     }));
+    for (const exercise of lesson.exercises) {
+      const field = document.createElement('label');
+      field.className = 'block text-[13px] font-bold';
+      field.textContent = exercise.name + ' · 코치 핵심 큐잉 (선택)';
+      const cue = document.createElement('textarea');
+      cue.rows = 2;
+      cue.maxLength = 1000;
+      cue.className = 'mt-1 w-full rounded-xl border border-[#E2E8F0] bg-white p-2 text-[16px]';
+      cue.placeholder = '자세, 호흡, 힘 전달 포인트';
+      cue.value = exercise.note || '';
+      cue.addEventListener('input', () => { exercise.note = cue.value.trim(); });
+      field.append(cue);
+      summary.append(field);
+    }
     summary.classList.remove('hidden');
     save.classList.remove('hidden');
   }

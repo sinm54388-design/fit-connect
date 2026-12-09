@@ -162,10 +162,22 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   function renderDetailBody() {
     openModal(`${memberName} 회원님 · 상세 & 바로 답글`, `
       <div class="space-y-4">
-        <label class="flex items-center justify-between gap-3 rounded-2xl bg-[#F8FAFC] px-3.5 py-2">
-          <span class="text-[13px] font-extrabold text-[#111827]">일지·피드백 날짜</span>
-          <input id="cd-record-date" type="date" value="${escapeHtml(detailDate)}" class="min-w-0 rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-[14px] font-bold text-[#111827]" />
-        </label>
+        <div id="cd-record-week" class="min-w-0 p-3.5 rounded-2xl bg-[#EFF6FF] space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-[13px] font-extrabold text-[#1D4ED8]">일지·피드백 날짜</h3>
+            <label class="flex items-center gap-1">
+              <input id="cd-record-date" aria-label="다른 날짜 선택" type="date" value="${escapeHtml(detailDate)}" class="min-w-0 rounded-xl border border-[#CBD5E1] bg-white px-2 py-1 text-[12px] font-bold text-[#111827]" />
+            </label>
+          </div>
+          <div class="grid grid-cols-7 gap-1">
+            ${weekDaysList.map(({ day, date, fullDate }) => `
+              <button type="button" data-record-day="${fullDate}" aria-label="${formatPtDate(fullDate)} ${day}요일" aria-pressed="${fullDate === detailDate}" class="tap-scale py-1.5 rounded-xl flex flex-col items-center justify-center ${fullDate === detailDate ? 'card-teal text-white shadow-sm' : 'bg-white text-[#4B5563]'}">
+                <span class="text-[10px] font-bold opacity-80">${day}</span>
+                <span class="text-[12px] font-extrabold tabular-nums">${date}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
         <div class="flex gap-2"><button id="cd-favorite" type="button" class="flex-1 rounded-xl bg-[#F4F6F9] p-3 text-xs font-bold">☆ 즐겨찾기</button></div>
         <details class="rounded-xl bg-[#F8FAFC] p-3" open><summary class="text-xs font-bold">회원 특이사항 · 서버 동기화</summary><textarea id="cd-pinned-note" rows="2" class="mt-2 w-full rounded-lg bg-white p-2 text-sm" placeholder="수업 시 참고할 사항" maxlength="1000"></textarea><button id="cd-note-save" type="button" class="w-full rounded-xl bg-[#1D4ED8] py-2 text-xs font-bold text-white">특이사항 저장</button></details>
         <!-- Member snapshot before lengthy details -->
@@ -372,7 +384,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       closeModal();renderAll();if(next)openCoachDetailSheet(next.name,detailDate,'diet');else showToast('식단 확인 대기 회원 없음');
     });
     if(queue==='diet')document.getElementById('cd-diet-section')?.scrollIntoView({block:'start'});
-    const draftRoot=document.getElementById('cd-record-date').closest('label').parentElement;
+    const draftRoot=document.getElementById('cd-record-week').parentElement;
     let oldDraft=null;try{oldDraft=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
     const captureDraft=()=>{try{sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(draftFields.map(id=>[id,document.getElementById(id)?.value||'']))))}catch{}};
     draftRoot.addEventListener('input',e=>{if(draftFields.includes(e.target.id))captureDraft();});
@@ -442,6 +454,12 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         return;
       }
       openCoachDetailSheet(memberName, nextDate);
+    });
+    draftRoot.querySelectorAll('[data-record-day]').forEach(button => {
+      button.addEventListener('click', () => {
+        datePicker.value = button.dataset.recordDay;
+        datePicker.dispatchEvent(new Event('change'));
+      });
     });
     const suggestions = document.getElementById('cd-reply-suggestions');
     const replyOptions = document.getElementById('cd-reply-options');

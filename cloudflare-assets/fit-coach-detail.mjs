@@ -18,9 +18,12 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   const prevMap = history.previous || {};
   const dietObj = daily.diet || {};
   const mealFeedback={...(daily.mealFeedback||{})};
+  const mealReview={...(daily.mealReview||{})};
+  const reviewed=k=>!mealReview[k]?.invalidated&&!!(mealReview[k]?.checkedAt||mealFeedback[k]);
+  const mealState=k=>mealReview[k]?.checkedAt?'✓ 확인 완료':mealReview[k]?.invalidated?'다시 확인 필요':mealFeedback[k]?'피드백 완료':'피드백 대기';
   const mealList = [['breakfast', '아침'], ['lunch', '점심'], ['dinner', '저녁'], ['snack', '간식']]
     .map(([k, label]) => ({ key: k, label, ...(dietObj[k] || {}) }))
-    .filter(m => m.desc || m.cal || (Array.isArray(m.photos) && m.photos.length));
+    .filter(m => m.desc || m.cal || (Array.isArray(m.photos) && m.photos.length) || (Array.isArray(m.foods) && m.foods.length));
 
   const memos = Array.isArray(daily.memos) ? daily.memos : [];
   const lastMemo = memos.length ? memos[memos.length - 1].text : '최근 메모 없음';
@@ -204,7 +207,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
                 ${m.cal ? `<span class="font-bold text-[#0F766E] tabular-nums">${m.cal}kcal</span>` : ''}
               </div>
               ${extractPhotoSrc(m) ? `<button type="button" data-meal-photo-view="${m.key}" aria-label="${m.label} 식단 사진 확대" class="w-full text-left">${renderDirectOrImg(extractPhotoSrc(m), m.label + ' 식단', memberName, 'w-full h-32 object-cover rounded-lg')}<span class="block text-center text-[11px] font-bold text-[#1D4ED8] py-1">🔍 사진 ${extractPhotoSources(m).length}장 크게 보기</span></button><button type="button" data-meal-photo-delete="${m.key}" class="cd-meal-photo-delete w-full py-2 rounded-xl bg-red-50 text-red-700 text-[11px] font-bold">사진만 삭제</button>` : ''}
-              <p data-meal-state="${m.key}" class="text-[11px] font-bold text-[#0F766E]">${mealFeedback[m.key]?'피드백 완료':'피드백 대기'}</p><textarea data-meal-reply="${m.key}" maxlength="3000" rows="2" placeholder="${m.label} 피드백 입력" class="w-full rounded-xl bg-[#F4F6F9] p-2 text-sm">${escapeHtml(mealFeedback[m.key]||'')}</textarea><div class="flex flex-wrap gap-1">${dietPresets.map((dp,i)=>`<button type="button" data-meal-preset="${m.key}" data-preset-index="${i}" class="rounded-lg bg-[#F0FDFA] p-2 text-[11px] font-bold">${escapeHtml(dp)}</button>`).join('')}</div><button type="button" data-meal-save="${m.key}" class="w-full rounded-xl bg-[#0F766E] py-2 text-xs font-bold text-white">${m.label} 피드백 저장</button>
+              <p data-meal-state="${m.key}" class="text-[11px] font-bold text-[#0F766E]">${mealState(m.key)}</p><button type="button" data-meal-check="${m.key}" aria-pressed="${!!mealReview[m.key]?.checkedAt}" class="w-full rounded-xl border border-[#0F766E] py-2.5 text-xs font-bold text-[#0F766E]">${mealReview[m.key]?.checkedAt?'✓ 확인했어요 · 취소':'✓ 확인했어요'}</button><textarea data-meal-reply="${m.key}" maxlength="3000" rows="2" placeholder="${m.label} 피드백 입력" class="w-full rounded-xl bg-[#F4F6F9] p-2 text-sm">${escapeHtml(mealFeedback[m.key]||'')}</textarea><div class="flex flex-wrap gap-1">${dietPresets.map((dp,i)=>`<button type="button" data-meal-preset="${m.key}" data-preset-index="${i}" class="rounded-lg bg-[#F0FDFA] p-2 text-[11px] font-bold">${escapeHtml(dp)}</button>`).join('')}</div><button type="button" data-meal-save="${m.key}" class="w-full rounded-xl bg-[#0F766E] py-2 text-xs font-bold text-white">${m.label} 피드백 저장</button>
             </div>
           `).join('') : '<p class="text-[12px] text-[#6B7280]">아직 오늘 올라온 식단이 없습니다.</p>'}
           <p class="text-[11px] font-bold text-[#475569]">하루 전체 피드백 (선택 · 아래 전체 저장 버튼으로 저장)</p><div class="flex flex-wrap gap-1 pt-1">
@@ -343,7 +346,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     `);
 
     document.getElementById('cd-diet-next')?.addEventListener('click',()=>{
-      if(mealList.some(m=>!mealFeedback[m.key]||document.querySelector('[data-meal-reply="'+m.key+'"]')?.value.trim()!==mealFeedback[m.key])){showToast('각 끼니 피드백을 먼저 저장해 주세요');return;}
+      if(mealList.some(m=>!reviewed(m.key)||document.querySelector('[data-meal-reply="'+m.key+'"]')?.value.trim()!==(mealFeedback[m.key]||''))){showToast('각 끼니 피드백을 먼저 저장해 주세요');return;}
       const next=state.trainerOverview.find(m=>m.name!==memberName&&m.pendingDiet);
       closeModal();renderAll();if(next)openCoachDetailSheet(next.name,detailDate,'diet');else showToast('식단 확인 대기 회원 없음');
     });
@@ -367,14 +370,34 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     const btnNote=document.getElementById('cd-note-save');
     btnNote.onclick=async()=>{btnNote.disabled=true;try{await saveCoachPref(memberName,{note:pinned.value});try{sessionStorage.removeItem(pinKey)}catch{}showToast('특이사항 서버 저장 완료');}catch{showToast('특이사항 저장 실패 · 다시 시도해 주세요');}finally{btnNote.disabled=false;}};
     document.querySelectorAll('[data-meal-preset]').forEach(btn=>btn.onclick=()=>{document.querySelector('[data-meal-reply="'+btn.dataset.mealPreset+'"]').value=dietPresets[Number(btn.dataset.presetIndex)];});
+    function refreshMealReview(key){
+      document.querySelector('[data-meal-state="'+key+'"]').textContent=mealState(key);
+      const button=document.querySelector('[data-meal-check="'+key+'"]');
+      const checked=!!mealReview[key]?.checkedAt;
+      button.textContent=checked?'✓ 확인했어요 · 취소':'✓ 확인했어요';
+      button.setAttribute('aria-pressed',String(checked));
+      const target=state.trainerOverview.find(m=>m.name===memberName);
+      if(target&&detailDate===state.selectedDate)target.pendingDiet=mealList.some(m=>!reviewed(m.key));
+    }
+    document.querySelectorAll('[data-meal-check]').forEach(btn=>btn.onclick=async()=>{
+      const key=btn.dataset.mealCheck;
+      const saveButton=document.querySelector('[data-meal-save="'+key+'"]');
+      btn.disabled=true;saveButton.disabled=true;
+      try{
+        const res=await postRecords({action:'coachMealCheck',member:memberName,date:detailDate,password:state.trainerPassword,mealKey:key,checked:!mealReview[key]?.checkedAt});
+        if(res?.status!=='success')throw Error('저장 실패');
+        mealReview[key]={checkedAt:res.checkedAt,invalidated:res.invalidated};
+        refreshMealReview(key);showToast(res.checkedAt?'회원에게 확인 표시 완료':'확인 취소 완료');
+      }catch{showToast('확인 저장 실패 · 다시 시도해 주세요');}finally{btn.disabled=false;saveButton.disabled=false;}
+    });
     document.querySelectorAll('[data-meal-save]').forEach(btn=>btn.onclick=async()=>{
       const key=btn.dataset.mealSave, field=document.querySelector('[data-meal-reply="'+key+'"]'),value=field.value.trim();
-      btn.disabled=true;
+      const checkButton=document.querySelector('[data-meal-check="'+key+'"]');btn.disabled=true;checkButton.disabled=true;
       try{const res=await postRecords({action:'coachMealFeedbackSave',member:memberName,date:detailDate,password:state.trainerPassword,mealKey:key,feedback:value});if(res?.status!=='success')throw Error('저장 실패');
-        mealFeedback[key]=value;document.querySelector('[data-meal-state="'+key+'"]').textContent=value?'피드백 완료':'피드백 대기';
-        const target=state.trainerOverview.find(m=>m.name===memberName);if(target&&detailDate===state.selectedDate)target.pendingDiet=mealList.some(m=>!mealFeedback[m.key]);
+        mealFeedback[key]=value;mealReview[key]={checkedAt:res.checkedAt,invalidated:res.invalidated};refreshMealReview(key);
+        const target=state.trainerOverview.find(m=>m.name===memberName);if(target&&detailDate===state.selectedDate)target.pendingDiet=mealList.some(m=>!reviewed(m.key));
         showToast('끼니별 피드백 저장 완료');
-      }catch{showToast('저장 실패 · 다시 시도해 주세요');}finally{btn.disabled=false;}
+      }catch{showToast('저장 실패 · 다시 시도해 주세요');}finally{btn.disabled=false;checkButton.disabled=false;}
     });
     const datePicker = detailDateInput = document.getElementById('cd-record-date');
     datePicker.addEventListener('change', () => {
@@ -1107,7 +1130,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       const ovTarget = state.trainerOverview.find(x => x.name === memberName);
       if (ovTarget && detailDate === state.selectedDate) {
         if (finalReply) ovTarget.pendingWorkout = false;
-        ovTarget.pendingDiet = mealList.some(m=>!mealFeedback[m.key]);
+        ovTarget.pendingDiet = mealList.some(m=>!reviewed(m.key));
       }
       if (memberName === state.memberName && detailDate === state.selectedDate) {
         state.record = { ...state.record, ...patch };

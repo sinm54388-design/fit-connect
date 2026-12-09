@@ -1493,3 +1493,22 @@ test('quick registration numeric selectors preserve the entered values and optio
   assert.throws(() => quickExerciseLine('스쿼트','-1','12','3'));
   assert.throws(() => quickExerciseLine('스쿼트','','0','3'));
 });
+
+test('quick registration batch links three videos and retries only unfinished uploads', async () => {
+  const { parseWorkout, saveCoachBatch, validateVideoTargets } = await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const lesson = parseWorkout('테스트회원 스쿼트 40 12 3\n벤치프레스 30 10 3\n랫풀다운 25 15 3', new Date(), ['테스트회원'], '2026-12-09');
+  const entries = lesson.exercises.map(({name},i)=>({exercise:name,file:{name:i+'.mov'},upload:{onStage(){}}}));
+  let rows = [{id:1,name:'기존 운동'}], calls=[], fail=true;
+  const api = {read:async()=>({nativeDaily:true,routines:rows}),write:async(member,date,items)=>{for(const item of items){const i=rows.findIndex(r=>r.id===item.id); if(i<0)rows.push(item);else rows[i]={...rows[i],...item};}},upload:async(file,member,name,upload)=>{calls.push(name);if(name==='벤치프레스'&&fail)throw new Error('network');return 'direct:'+upload.id;}};
+  assert.throws(()=>validateVideoTargets(lesson,[entries[0],entries[0]]),/서로 다른/);
+  await assert.rejects(saveCoachBatch(lesson,entries,api),/영상 2\/3/);
+  fail=false;
+  await saveCoachBatch(lesson,entries,api);
+  assert.deepEqual(calls,['스쿼트','벤치프레스','벤치프레스','랫풀다운']);
+  assert.equal(rows.length,4);
+  assert.deepEqual(rows.slice(1).map(x=>x.name),lesson.exercises.map(x=>x.name));
+  assert.equal(new Set(rows.slice(1).map(x=>x.videoId)).size,3);
+  assert.ok(rows.slice(1).every(x=>x.videoId.startsWith('direct:')));
+  await saveCoachBatch(lesson,entries,api);
+  assert.equal(calls.length,4);
+});

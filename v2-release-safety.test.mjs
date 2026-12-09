@@ -1597,12 +1597,14 @@ test('quick registration saves separate coach cues and preserves existing notes 
   assert.equal(rows.length,3);
 });
 
-test('past PT diary is a compact shortcut near the top; todays PT stays prominent', () => {
+test('past PT diary is a visible compact shortcut below workout note; todays PT stays prominent', () => {
   const run=app(async()=>Response.json({}));
   run("state.memberTab='report'; state.loading=false; state.selectedDate=getTodayKST(); state.record.routines=[]; state.record.ptScheduled=false; state.insights={latestPt:{date:'2026-12-07',count:3}};");
   const past=run('renderMemberView()');
   assert.match(past,/id="home-pt-diary" data-diary-date="2026-12-07" class="tap-scale/);
+  assert.ok(past.indexOf('오늘 운동노트</h1>') < past.indexOf('id="home-pt-diary"'));
   assert.ok(past.indexOf('id="home-pt-diary"') < past.indexOf('id="home-quick-workout"'));
+  assert.match(past,/background:#2456A6/);
   assert.match(past,/최근 PT 일지[\s\S]*3개 종목[\s\S]*다시 보기/);
   run("state.record.routines=[{id:'hw',name:'개인운동',routineType:'homework',sets:3}];");
   const hw=run('renderMemberView()');

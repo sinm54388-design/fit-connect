@@ -1534,3 +1534,24 @@ test('quick registration clears compression progress even on fallback or stalled
   const result=await prepareQuickVideo(file,{prepare:async(f,s,report)=>{report('압축',80);return new Promise(()=>{});}},controller,(...args)=>progress.push(args),r=>ready.push(r));
   assert.equal(result.file,file);assert.equal(result.optimization,'deadline');assert.equal(controller.signal.aborted,true);assert.equal(ready.length,2);assert.equal(ready[1].file,file);
 });
+
+test('quick registration camera and album append without losing prior mapping, maximum four', async () => {
+  const {appendQuickVideos}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const video = name => ({name, size:1000,type:'video/quicktime'});
+  const valid = f => f.type.startsWith('video/');
+  let entries = appendQuickVideos([], [video('camera.mov')], valid);
+  entries[0].exercise='스쿼트';
+  const first=entries[0];
+  entries=appendQuickVideos(entries,[video('album.mov'),video('album2.mov')],valid);
+  entries=appendQuickVideos(entries,[video('camera2.mov')],valid);
+  assert.equal(entries.length,4);
+  assert.equal(entries[0],first);
+  assert.equal(entries[0].exercise,'스쿼트');
+  assert.equal(appendQuickVideos(entries,[],valid),entries);
+  assert.throws(()=>appendQuickVideos(entries,[video('extra.mov')],valid),/최대 4개/);
+  assert.throws(()=>appendQuickVideos(entries.slice(0,1),[{name:'bad.jpg',size:10,type:'image/jpeg'}],valid),/100MB/);
+  assert.equal(entries.length,4);
+  const source=fs.readFileSync(new URL('./cloudflare-assets/fit-coach-quick-register.mjs',import.meta.url),'utf8');
+  assert.match(source,/id="coach-quick-camera" type="file" accept="video\/\*" capture="environment"/);
+  assert.match(source,/id="coach-quick-video" type="file" multiple/);
+});

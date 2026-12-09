@@ -271,6 +271,13 @@ export function quickExerciseLine(name, kg, reps, count) {
   return name + (kg ? ' ' + Number(kg) + 'kg' : '') + ' ' + reps + '회 ' + count + '세트';
 }
 
+export function appendQuickVideos(entries, files, validVideo) {
+  if (!files.length) return entries;
+  if (entries.length + files.length > 4) throw new Error('영상은 최대 4개까지 첨부할 수 있어요.');
+  if (files.some(file => !file.size || file.size > 100_000_000 || !validVideo(file))) throw new Error('각 영상은 100MB 이하 MP4, MOV, WebM만 첨부해 주세요.');
+  return [...entries, ...files.map(file => ({ file, exercise: '', upload: null }))];
+}
+
 function option(label, value) { return new Option(label, value); }
 
 export function openCoachQuickRegistration(api) {
@@ -297,8 +304,13 @@ export function openCoachQuickRegistration(api) {
         class="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-[16px]"
         placeholder="운동을 추가하면 여기에 표시돼요."></textarea>
       <p class="text-[11px] text-[#475569]">중량을 비워두면 미입력으로 저장됩니다. 기존 문장 입력도 가능해요.</p>
-      <label for="coach-quick-video" class="block text-[13px] font-bold">운동 영상 <span class="font-medium text-[#475569]">최대 4개 선택</span></label>
-      <input id="coach-quick-video" type="file" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" class="w-full text-[14px]">
+      <div class="flex items-center justify-between text-[13px] font-bold">운동 영상 <span id="coach-quick-video-count" class="font-medium text-[#475569]">0 / 4개</span></div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="coach-quick-camera-button" type="button" class="tap-scale hero-navy rounded-xl py-3 text-[14px] font-extrabold text-white">바로 촬영하기</button>
+        <button id="coach-quick-album-button" type="button" class="tap-scale rounded-xl border border-[#E2E8F0] bg-white py-3 text-[14px] font-bold">앨범에서 선택</button>
+      </div>
+      <input id="coach-quick-camera" type="file" accept="video/*" capture="environment" class="hidden" aria-label="영상 촬영">
+      <input id="coach-quick-video" type="file" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" class="hidden" aria-label="앨범에서 영상 선택">
       <p id="coach-quick-attachment" aria-live="polite" class="hidden rounded-xl border border-[#DCE5EE] bg-[#F8FAFC] p-3 text-[13px]"></p>
       <div id="coach-quick-target-label" class="hidden space-y-2"></div>
       <button id="coach-quick-review" type="submit" class="tap-scale hero-navy w-full rounded-xl py-3 text-[14px] font-extrabold text-white">등록 내용 확인</button>
@@ -310,6 +322,7 @@ export function openCoachQuickRegistration(api) {
   const form = document.getElementById('coach-quick-form');
   const find = (name) => form.querySelector('#coach-quick-' + name);
   const input = find('text'), fileInput = find('video'), label = find('target-label');
+  const cameraInput = find('camera'), cameraButton = find('camera-button'), albumButton = find('album-button'), videoCount = find('video-count');
   const dateInput = find('date'), memberInput = find('member');
   dateInput.value = api.selectedDate || kstDate.format(new Date());
   const review = find('review'), summary = find('summary'), save = find('save'), status = find('status');
@@ -323,7 +336,7 @@ export function openCoachQuickRegistration(api) {
   const announceError = (error) => {
     setStatus(error?.status === 403 ? '코치 로그인이 만료됐어요. FIT-CONNECT에서 다시 로그인해 주세요.' : (error.message || '잠시 후 다시 시도해 주세요.') + ' · 등록 실패. 첨부를 유지했으니 다시 시도해 주세요.');
   };
-  let draft, memberList, videoEntries = [], invalidFiles = false, busy = false;
+  let draft, memberList, videoEntries = [], busy = false;
   const workoutText = () => quickWorkoutText(input.value, memberInput.value);
   const loadMembers = async () => {
     const result = await api.members(dateInput.value);
@@ -361,7 +374,8 @@ export function openCoachQuickRegistration(api) {
   memberInput.addEventListener('change', () => { clearReview(); updateTarget(); });
   function lock(locked) {
     busy = locked;
-    [input, memberInput, dateInput, fileInput, ...label.querySelectorAll('select'), review, save, exercise, custom, weight, reps, count, add].forEach((control) => { control.disabled = locked; });
+    [input, memberInput, dateInput, fileInput, cameraInput, ...label.querySelectorAll('select,button'), review, save, exercise, custom, weight, reps, count, add].forEach((control) => { control.disabled = locked; });
+    updateVideoControls();
   }
   function clearReview() {
     draft = null;
@@ -369,13 +383,19 @@ export function openCoachQuickRegistration(api) {
     save.classList.add('hidden');
     setStatus('');
   }
+  function updateVideoControls() {
+    videoCount.textContent = videoEntries.length + ' / 4개';
+    cameraButton.disabled = albumButton.disabled = busy || videoEntries.length >= 4;
+    cameraButton.style.opacity = albumButton.style.opacity = cameraButton.disabled ? '0.5' : '1';
+  }
   function updateTarget() {
+    updateVideoControls();
     label.classList.toggle('hidden', !videoEntries.length);
     let parsed;
     try { parsed = parseWorkout(workoutText(), new Date(), memberList?.members, dateInput.value); } catch {}
     const names = parsed?.exercises.map(item => item.name) ?? [];
     label.replaceChildren(...videoEntries.map((entry, index) => {
-      const row = document.createElement('label');
+      const row = document.createElement('div');
       row.className = 'block rounded-lg border border-[#E2E8F0] p-2 text-[12px] font-bold';
       const title = document.createElement('p');
       title.textContent = (index + 1) + '. ' + describeFile(entry.file);
@@ -388,43 +408,64 @@ export function openCoachQuickRegistration(api) {
       select.value = names.includes(entry.exercise) ? entry.exercise : '';
       select.disabled = busy;
       select.addEventListener('change', () => { entry.exercise = select.value; clearReview(); });
-      row.append(title, select);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'rounded-lg px-2 py-1 text-[13px] text-[#475569]';
+      remove.textContent = '삭제';
+      remove.setAttribute('aria-label', '영상 ' + (index + 1) + ' 삭제');
+      remove.disabled = busy;
+      remove.addEventListener('click', () => {
+        if (busy) return;
+        entry.preparation?.controller.abort();
+        videoEntries = videoEntries.filter(item => item !== entry);
+        clearReview();
+        showAttachment(videoEntries.length ? videoEntries.length + '개 첨부 완료' : '');
+        updateTarget();
+        prepareFirst();
+      });
+      const header = document.createElement('div');
+      header.className = 'flex items-center justify-between gap-2';
+      header.append(title, remove);
+      row.append(header, select);
       return row;
     }));
   }
   input.addEventListener('input', () => { clearReview(); updateTarget(); });
   dateInput.addEventListener('change', () => { clearReview(); updateTarget(); });
-  fileInput.addEventListener('change', () => {
-    clearReview();
-    const files = Array.from(fileInput.files);
-    for (const entry of videoEntries) entry.preparation?.controller.abort();
-    videoEntries = [];
-    invalidFiles = false;
-    if (files.length > 4 || files.some(file => !file.size || file.size > 100_000_000 || !api.validVideo(file))) {
-      invalidFiles = true;
-      fileInput.value = '';
-      showAttachment('영상은 한 번에 최대 4개, 각각 100MB 이하 MP4, MOV, WebM만 선택해 주세요.');
-    } else {
-      videoEntries = files.map(file => ({ file, exercise: '', upload: null }));
-      showAttachment(files.length ? files.length + '개 첨부 완료 · 영상마다 연결할 운동을 선택해 주세요.' : '');
-      // Only prepare the first file early to avoid concurrent encodes on mobile.
-      const first = videoEntries[0];
-      if (first && api.prepare) {
-        const controller = new AbortController();
-        const preparation = { controller };
-        first.preparation = preparation;
-        preparation.promise = prepareQuickVideo(first.file, api, controller, (stage, percent) => {
-          if (videoEntries[0] === first && !busy) showAttachment(files.length + '개 첨부 · 첫 영상 ' + stage + (Number.isFinite(percent) ? ' ' + percent + '%' : ''));
-          if (busy) first.upload?.onStage(stage, percent);
-        }, result => {
-          if (videoEntries[0] !== first) return;
-          const compressed = result.file.size < first.file.size;
-          showAttachment(files.length + '개 첨부 완료 · ' + (compressed ? '첫 영상 압축 완료' : '원본 전송 준비 완료') + ' · 등록 내용 확인 후 전송');
-        });
-      }
+  function prepareFirst() {
+    const first = videoEntries[0];
+    if (!first || first.preparation || !api.prepare) return;
+    const controller = new AbortController();
+    const preparation = { controller };
+    first.preparation = preparation;
+    preparation.promise = prepareQuickVideo(first.file, api, controller, (stage, percent) => {
+      if (videoEntries[0] === first && !busy) showAttachment(videoEntries.length + '개 첨부 · 첫 영상 ' + stage + (Number.isFinite(percent) ? ' ' + percent + '%' : ''));
+      if (busy && videoEntries[0] === first) first.upload?.onStage(stage, percent);
+    }, result => {
+      if (videoEntries[0] !== first) return;
+      const compressed = result.file.size < first.file.size;
+      showAttachment(videoEntries.length + '개 첨부 완료 · ' + (compressed ? '첫 영상 압축 완료' : '원본 전송 준비 완료') + ' · 등록 내용 확인 후 전송');
+    });
+  }
+  function attachFiles(source) {
+    const files = Array.from(source.files || []);
+    source.value = '';
+    if (busy || !files.length) return;
+    try {
+      videoEntries = appendQuickVideos(videoEntries, files, api.validVideo);
+      clearReview();
+      showAttachment(videoEntries.length + '개 첨부 완료 · 영상마다 연결할 운동을 선택해 주세요.');
+      updateTarget();
+      prepareFirst();
+    } catch (error) {
+      setStatus(error.message + ' 기존 첨부는 유지했어요.');
     }
-    updateTarget();
-  });
+  }
+  cameraButton.addEventListener('click', () => { if (!cameraButton.disabled) cameraInput.click(); });
+  albumButton.addEventListener('click', () => { if (!albumButton.disabled) fileInput.click(); });
+  cameraInput.addEventListener('change', () => attachFiles(cameraInput));
+  fileInput.addEventListener('change', () => attachFiles(fileInput));
+  updateVideoControls();
   function renderReview(lesson, entries) {
     const details = [lesson.member + ' · ' + lesson.date];
     if (lesson.guessed) details.push('단위가 없는 숫자는 중량(kg) · 횟수 · 세트 순서로 읽었어요.');
@@ -457,7 +498,6 @@ export function openCoachQuickRegistration(api) {
       if (!memberList.nativeMembers.includes(lesson.member)) throw new Error('이 회원은 회원 상세 화면에서 일지를 등록해 주세요.');
       dateInput.value = lesson.date;
       updateTarget();
-      if (invalidFiles) throw new Error('영상 파일을 다시 선택해 주세요.');
       if (!videoEntries.length && lesson.videoExercise) throw new Error('연결할 운동 영상을 첨부해 주세요.');
       validateVideoTargets(lesson, videoEntries);
       const entries = videoEntries.map((entry, index) => {
@@ -487,6 +527,7 @@ export function openCoachQuickRegistration(api) {
       save.classList.add('hidden');
       draft = null;
       fileInput.value = '';
+      cameraInput.value = '';
       input.value = '';
       exercise.value = '';
       custom.value = '';

@@ -1523,3 +1523,14 @@ test('quick registration supports four videos and rejects five', async () => {
   await saveCoachBatch(lesson,entries,api); await saveCoachBatch(lesson,entries,api);
   assert.equal(calls,4);assert.equal(new Set(rows.map(r=>r.videoId)).size,4);assert.deepEqual(rows.map(r=>r.name),lesson.exercises.map(x=>x.name));
 });
+
+test('quick registration clears compression progress even on fallback or stalled encoder', async () => {
+  const {prepareQuickVideo}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const file={size:23_600_000}, compressed={size:12_000_000};
+  let ready=[], progress=[];
+  await prepareQuickVideo(file,{prepare:async(f,s,report)=>{report('압축',80);return {file:compressed};}},new AbortController(),(...args)=>progress.push(args),r=>ready.push(r));
+  assert.equal(ready[0].file,compressed);
+  const controller=new AbortController();
+  const result=await prepareQuickVideo(file,{prepare:async(f,s,report)=>{report('압축',80);return new Promise(()=>{});}},controller,(...args)=>progress.push(args),r=>ready.push(r));
+  assert.equal(result.file,file);assert.equal(result.optimization,'deadline');assert.equal(controller.signal.aborted,true);assert.equal(ready.length,2);assert.equal(ready[1].file,file);
+});

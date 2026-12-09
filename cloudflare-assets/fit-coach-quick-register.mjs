@@ -235,6 +235,29 @@ export async function saveCoachBatch(lesson, entries, api) {
   return { alreadySaved };
 }
 
+export async function prepareQuickVideo(file, api, controller, onProgress, onReady) {
+  let timer;
+  let finished = false;
+  try {
+    const fallback = new Promise(resolve => {
+      timer = setTimeout(() => {
+        resolve({ file, optimization: 'deadline' });
+        controller.abort();
+      }, file.size <= 50_000_000 ? 3000 : 10000);
+    });
+    const job = Promise.resolve().then(() => api.prepare(file, controller.signal, (stage, percent) => {
+      if (!finished && !controller.signal.aborted) onProgress(stage, percent);
+    })).catch(() => ({ file, optimization: 'error' }));
+    const result = await Promise.race([job, fallback]);
+    finished = true;
+    if (!controller.signal.aborted || result.optimization === 'deadline') onReady(result);
+    return result;
+  } finally {
+    finished = true;
+    clearTimeout(timer);
+  }
+}
+
 export function quickWorkoutText(text, selectedMember) {
   const value = text.trim();
   return selectedMember ? selectedMember + ' ' + value : value;
@@ -390,10 +413,14 @@ export function openCoachQuickRegistration(api) {
         const controller = new AbortController();
         const preparation = { controller };
         first.preparation = preparation;
-        preparation.promise = api.prepare(first.file, controller.signal, (stage, percent) => {
+        preparation.promise = prepareQuickVideo(first.file, api, controller, (stage, percent) => {
           if (videoEntries[0] === first && !busy) showAttachment(files.length + '개 첨부 · 첫 영상 ' + stage + (Number.isFinite(percent) ? ' ' + percent + '%' : ''));
           if (busy) first.upload?.onStage(stage, percent);
-        }).catch(() => ({ file: first.file }));
+        }, result => {
+          if (videoEntries[0] !== first) return;
+          const compressed = result.file.size < first.file.size;
+          showAttachment(files.length + '개 첨부 완료 · ' + (compressed ? '첫 영상 압축 완료' : '원본 전송 준비 완료') + ' · 등록 내용 확인 후 전송');
+        });
       }
     }
     updateTarget();

@@ -1480,3 +1480,16 @@ test('quick registration member selection avoids typing the member and retains e
   assert.equal(quickWorkoutText('테스트회원 스쿼트 40 10 3', ''), '테스트회원 스쿼트 40 10 3');
 
 });
+
+test('quick registration numeric selectors preserve the entered values and optional weight', async () => {
+  const { quickExerciseLine, parseWorkout } = await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const body = [quickExerciseLine('스쿼트','40','12','3'), quickExerciseLine('푸시업','','15','4')].join('\n');
+  const result = parseWorkout('테스트회원 '+body, new Date(), ['테스트회원'], '2026-12-09');
+  assert.equal(result.exercises[0].sets.length, 3);
+  assert.equal(result.exercises[0].sets[0].weight_kg, 40);
+  assert.equal(result.exercises[1].sets.length, 4);
+  assert.equal(result.exercises[1].sets[0].reps, 15);
+  assert.equal(result.exercises[1].sets[0].weightMissing, true);
+  assert.throws(() => quickExerciseLine('스쿼트','-1','12','3'));
+  assert.throws(() => quickExerciseLine('스쿼트','','0','3'));
+});

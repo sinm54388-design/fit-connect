@@ -1512,3 +1512,14 @@ test('quick registration batch links three videos and retries only unfinished up
   await saveCoachBatch(lesson,entries,api);
   assert.equal(calls.length,4);
 });
+
+test('quick registration supports four videos and rejects five', async () => {
+  const {parseWorkout,saveCoachBatch,validateVideoTargets}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const lesson=parseWorkout('테스트회원 스쿼트 40 12 3\n벤치프레스 30 10 3\n랫풀다운 25 15 3\n숄더프레스 15 12 3',new Date(),['테스트회원'],'2026-12-09');
+  const entries=lesson.exercises.map(({name},i)=>({exercise:name,file:{name:i+'.mov'},upload:{onStage(){}}}));
+  assert.throws(()=>validateVideoTargets(lesson,[...entries,entries[0]]),/최대 4개/);
+  let rows=[], calls=0;
+  const api={read:async()=>({nativeDaily:true,routines:rows}),write:async(m,d,items)=>{for(const item of items){const i=rows.findIndex(r=>r.id===item.id);if(i<0)rows.push(item);else rows[i]=item;}},upload:async(f,m,n,u)=>{calls++;return 'direct:'+u.id;}};
+  await saveCoachBatch(lesson,entries,api); await saveCoachBatch(lesson,entries,api);
+  assert.equal(calls,4);assert.equal(new Set(rows.map(r=>r.videoId)).size,4);assert.deepEqual(rows.map(r=>r.name),lesson.exercises.map(x=>x.name));
+});

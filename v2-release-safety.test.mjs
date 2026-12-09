@@ -1466,3 +1466,17 @@ test('reissued member links expire and replace both the previous token and its s
   const expiredLink = await send('apps-script', { action: 'getMemberLink', name }, cookie);
   assert.deepEqual(await expiredLink.json(), { status: 'success', code: 'link_expired' });
 });
+
+test('quick registration member selection avoids typing the member and retains exercise order', async () => {
+  const { parseWorkout, quickWorkoutText } = await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const names = ['테스트회원', '다른회원'];
+  const now = new Date('2026-12-09T03:00:00Z');
+  const body = '스쿼트 40 10 3\n벤치프레스 20 12회 3세트';
+  const result = parseWorkout(quickWorkoutText(body, names[0]), now, names, '2026-12-04');
+  assert.equal(result.member, names[0]);
+  assert.equal(result.date, '2026-12-04');
+  assert.deepEqual(result.exercises.map(x => x.name), ['스쿼트', '벤치프레스']);
+  assert.equal(result.exercises[1].sets.length, 3);
+  assert.equal(quickWorkoutText('테스트회원 스쿼트 40 10 3', ''), '테스트회원 스쿼트 40 10 3');
+
+});

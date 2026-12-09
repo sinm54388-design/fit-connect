@@ -1897,7 +1897,7 @@
     async function saveDailyCheckinLive(checkinObj) {
       if (!state.isLive) return;
       try {
-        await postRecords({ action: 'dailyCheckin', member: state.memberName, date: state.selectedDate, session: state.session, checkin: checkinObj });
+        await postRecords({ action: 'dailyCheckin', member: state.memberName, date: state.selectedDate, session: state.session, checkin: { workout: checkinObj.workout, diet: checkinObj.diet, mood: checkinObj.mood } });
       } catch {
         showToast('체크인 저장 중 네트워크 오류가 발생했어요');
       }
@@ -3963,7 +3963,7 @@
 
           <div class="p-4 rounded-2xl bg-[#EFF6FF]">
             <span class="text-[11px] font-bold text-[#1D4ED8]">코치 핵심 큐잉</span>
-            <p class="text-[13px] font-bold text-[#111827] mt-0.5">${escapeHtml(note || '호흡을 일정하게 유지하고 반동 없이 천천히 수행해 보세요.')}</p>
+            <p class="text-[13px] font-bold text-[#111827] mt-0.5" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(note || '호흡을 일정하게 유지하고 반동 없이 천천히 수행해 보세요.')}</p>
           </div>
 
           ${profile?.cue ? `<div class="p-3 rounded-xl bg-[#F4F6F9] text-[13px] text-[#374151]">${profile.cue}</div>` : ''}
@@ -4683,7 +4683,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261209-meal-review-1').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261209-cardio-1').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -5465,6 +5465,7 @@
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
             ${prioritizeHomework ? missionCard : ptDiaryCard}
+            ${routines.some(r => String(r.note || '').trim()) ? `<section class="rounded-[22px] bg-white p-4 space-y-2"><h2 class="text-[14px] font-extrabold text-[#1D4ED8]">코치 핵심 큐잉</h2>${routines.filter(r => String(r.note || '').trim()).map(r => `<div class="rounded-xl bg-[#EFF6FF] p-3"><p class="text-[12px] font-bold text-[#1D4ED8]">${escapeHtml(r.name)}</p><p class="text-[13px] font-semibold text-[#111827] mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(r.note)}</p></div>`).join('')}</section>` : ''}
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 
@@ -5613,6 +5614,17 @@
               </div>
             ` : ''}
 
+            <section class="rounded-[22px] bg-white p-4 space-y-2">
+              <h3 class="text-[15px] font-extrabold text-[#111827]">유산소 운동 기록</h3>
+              <p class="text-[12px] text-[#475569]">오늘 실제로 운동한 총 시간을 입력해 주세요.</p>
+              <form id="cardio-form" class="flex items-center gap-2">
+                <input id="cardio-minutes" aria-label="유산소 운동 시간(분)" type="number" min="0" max="1440" step="1" required inputmode="numeric" placeholder="분" value="${Number.isInteger(chk.cardioMinutes) ? chk.cardioMinutes : ''}" class="min-w-0 flex-1 rounded-xl bg-[#F4F6F9] p-3 text-[16px] font-bold" />
+                <span class="text-[13px] font-bold">분</span>
+                <button type="submit" class="hero-navy rounded-xl px-4 py-3 text-[13px] font-bold text-white">저장</button>
+              </form>
+              <p id="cardio-status" role="status" class="text-[12px] text-[#475569]">${Number.isInteger(chk.cardioMinutes) ? '저장된 기록: '+chk.cardioMinutes+'분' : '아직 기록하지 않았어요.'}</p>
+            </section>
+
             <!-- Lesson Sub-Tabs: Today Routine vs Saved Exercise/Video Archive -->
             <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white shadow-sm">
               <button type="button" data-lview="today" class="lview-btn tap-scale py-2 rounded-xl text-[12px] font-extrabold transition ${state.lessonView === 'today' ? 'hero-navy text-white shadow-sm' : 'text-[#6B7280]'}">오늘 루틴 (${wr.total})</button>
@@ -5664,6 +5676,7 @@
                         </div>
                         ${showPrevBadge ? `<p class="text-[11px] font-bold text-[#0F766E] mt-1">📌 직전 참고: ${escapeHtml(libMatch.lastWeight)}kg${libMatch.lastReps ? '×' + escapeHtml(libMatch.lastReps) + '회' : ''} (${escapeHtml(libMatch.lastDate.slice(5))})</p>` : ''}
                         <p class="text-[12px] font-semibold text-[#475569] mt-1">${escapeHtml(r.weight||r.setDetails?.[0]?.weight||'—')}kg · ${escapeHtml(r.reps||r.setDetails?.[0]?.reps||'12')}회 · ${Math.max(1,Number(r.sets)||r.completedSets?.length||3)}세트</p>
+                        ${String(r.note || '').trim() ? `<div class="mt-2 rounded-xl bg-[#EFF6FF] p-2.5"><span class="text-[11px] font-bold text-[#1D4ED8]">코치 핵심 큐잉</span><p class="text-[13px] font-semibold text-[#111827] mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(r.note)}</p></div>` : ''}
                         ${r.note || r.videoUrl || r.videoId || r.demoKey || libMatch?.videoId || libMatch?.videoUrl ? '<span class="inline-block mt-1.5 text-[11px] font-bold text-[#1D4ED8]">자세 · 영상 보기 ›</span>' : ''}
                       </button>
                       ${isHw ? `
@@ -6234,6 +6247,25 @@
       const wMinus = document.getElementById('btn-water-minus');
       if (wMinus) wMinus.addEventListener('click', () => addWaterCup(-250));
 
+      document.getElementById('cardio-form')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget, input = form.querySelector('input'), button = form.querySelector('button');
+        const status = document.getElementById('cardio-status');
+        const minutes = Number(input.value);
+        if (!input.value || !Number.isInteger(minutes) || minutes < 0 || minutes > 1440) return;
+        if (!state.isLive || state.dayReadError) { status.textContent = '회원 전용 링크에서 최신 기록을 불러와 주세요.'; return; }
+        const member = state.memberName, date = state.selectedDate;
+        button.disabled = input.disabled = true;
+        status.textContent = '저장 중…';
+        try {
+          const result = await postRecords({ action: 'dailyCheckin', member, date, session: state.session, checkin: { cardioMinutes: minutes } });
+          if (result.data?.dailyCheckin?.cardioMinutes !== minutes) throw Error('save_unconfirmed');
+          if (state.memberName === member && state.selectedDate === date) state.record.dailyCheckin.cardioMinutes = minutes;
+          if (status.isConnected) status.textContent = '저장 완료: ' + minutes + '분';
+        } catch { if (status.isConnected) status.textContent = '저장 실패 · 다시 시도해 주세요.'; }
+        finally { button.disabled = input.disabled = false; }
+      });
+
       document.querySelectorAll('.chk-btn').forEach(b => {
         b.addEventListener('click', () => {
           state.record.dailyCheckin[b.dataset.grp] = b.dataset.val;
@@ -6548,7 +6580,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261209-6');
+          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261209-cue-1');
           requireCoach();
           openCoachQuickRegistration({
             selectedDate: state.selectedDate,

@@ -5438,13 +5438,13 @@
                 </span>
                 <span class="shrink-0 text-lg font-bold" aria-hidden="true">›</span>
               </button>`;
-        const compactPtDiary = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="tap-scale w-full rounded-2xl bg-white px-3 py-2.5 text-left flex items-center gap-3 border" style="border-color:#CEDBEC">
-                <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:#EDF2F9;color:#25466E">${lessonIcon}</span>
+        const compactPtDiary = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="tap-scale w-full rounded-2xl px-3.5 py-3 text-left flex items-center gap-3 text-white" style="background:#2456A6;border:1px solid #1E4690">
+                <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:rgba(255,255,255,.16);color:white">${lessonIcon}</span>
                 <span class="flex-1 min-w-0">
-                  <span class="block text-[13px] font-extrabold" style="color:#183757">최근 PT 일지</span>
-                  <span class="block text-[11px] text-[#64748B] mt-0.5">${diaryDate ? escapeHtml(formatPtDate(diaryDate)) : '지난 수업 기록'}${diaryCount ? ' · ' + diaryCount + '개 종목' : ''}</span>
+                  <span class="block text-[14px] font-extrabold text-white">최근 PT 일지</span>
+                  <span class="block text-[12px] font-semibold text-white/90 mt-0.5">${diaryDate ? escapeHtml(formatPtDate(diaryDate)) : '지난 수업 기록'}${diaryCount ? ' · ' + diaryCount + '개 종목' : ''}</span>
                 </span>
-                <span class="shrink-0 text-[11px] font-bold" style="color:#25466E">다시 보기 <span aria-hidden="true">›</span></span>
+                <span class="shrink-0 text-[11px] font-bold rounded-lg px-2 py-1.5" style="background:rgba(255,255,255,.16);color:white">다시 보기 <span aria-hidden="true">›</span></span>
               </button>`;
         const ptScheduleCard = `<button type="button" id="home-pt-schedule" class="tap-scale w-full p-4 rounded-[22px] bg-white text-left flex items-center gap-3 border border-[#DBEAFE] shadow-sm">
                 <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-[#1D4ED8] text-white">${lessonIcon}</span>
@@ -5474,10 +5474,7 @@
         return `
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
-            <div class="space-y-2">
-              ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
-              ${!showFullPtDiary ? compactPtDiary : ''}
-            </div>
+            ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 
@@ -5525,6 +5522,8 @@
                 <button type="button" id="btn-open-ounwan" class="tap-scale py-3.5 rounded-2xl bg-white/15 text-white text-[12px] font-extrabold flex items-center justify-center">오운완 카드</button>
               </div>
             </section>
+
+            ${!showFullPtDiary ? compactPtDiary : ''}
 
             <section class="bg-white rounded-[24px] p-4 border border-[#DBEAFE] shadow-sm space-y-2.5">
               <div class="flex justify-between items-center"><h2 class="text-[15px] font-extrabold text-[#111827]">오늘 할 일</h2><span class="text-[11px] text-[#475569]">${checkedCount}/3 체크 완료</span></div>

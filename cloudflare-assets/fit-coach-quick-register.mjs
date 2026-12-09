@@ -205,6 +205,14 @@ export function quickWorkoutText(text, selectedMember) {
   return selectedMember ? selectedMember + ' ' + value : value;
 }
 
+export function quickExerciseLine(name, kg, reps, count) {
+  name = name.trim();
+  if (!name || /[\n\r;,]/.test(name)) throw new Error('운동 이름을 확인해 주세요.');
+  if (kg && (!Number.isFinite(Number(kg)) || Number(kg) < 0 || Number(kg) > 1200)) throw new Error('중량을 확인해 주세요.');
+  if (!Number.isInteger(Number(reps)) || Number(reps) < 1 || Number(reps) > 100 || !Number.isInteger(Number(count)) || Number(count) < 1 || Number(count) > 30) throw new Error('횟수와 세트를 확인해 주세요.');
+  return name + (kg ? ' ' + Number(kg) + 'kg' : '') + ' ' + reps + '회 ' + count + '세트';
+}
+
 function option(label, value) { return new Option(label, value); }
 
 export function openCoachQuickRegistration(api) {
@@ -213,23 +221,24 @@ export function openCoachQuickRegistration(api) {
       <label class="block text-[13px] font-bold">회원 선택
         <select id="coach-quick-member" class="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-white p-2 text-[16px]"><option value="">직접 입력 / 회원 목록 불러오는 중</option></select>
       </label>
-      <label for="coach-quick-text" class="block text-[13px] font-bold">운동 기록</label>
-      <div id="coach-quick-chips" class="flex flex-wrap gap-2">
-        ${['스쿼트','레그프레스','벤치프레스','랫풀다운','시티드로우','숄더프레스','데드리프트','푸시업'].map(name => '<button type="button" data-exercise="' + name + '" class="rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-[12px] font-bold">' + name + '</button>').join('')}
-      </div>
-      <textarea id="coach-quick-text" rows="4" maxlength="3500" required
-        class="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[16px]"
-        placeholder="회원 선택 후 스쿼트 40 10 3"></textarea>
-      <div class="flex flex-wrap gap-2" id="coach-quick-stats">
-        ${['맨몸','10회','12회','15회','3세트','4세트','직전 수치','다음 운동'].map(value => '<button type="button" data-stat="' + value + '" class="rounded-lg bg-[#F1F5F9] px-2.5 py-2 text-[12px] font-bold">' + value + '</button>').join('')}
-      </div>
-      <p class="text-[12px] text-[#475569]">회원 선택 후 운동 버튼을 누르거나 아이폰 키보드 받아쓰기로 입력하세요. 숫자는 중량 · 횟수 · 세트 순서입니다.</p>
       <label class="block text-[13px] font-bold">수업 날짜 <input id="coach-quick-date" type="date" required class="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-white p-2 text-[16px]"></label>
-      <details class="text-[13px] text-[#475569]">
-        <summary class="font-bold text-[#1E3A8A]">입력 예시</summary>
-        <p class="mt-1">테스트회원 스쿼트 40 10 3</p>
-        <p class="mt-1">테스트회원 어제 숄더프레스 15키로 15번 4셋, 푸시업 맨몸 12회 3세트</p>
-      </details>
+      <div id="coach-quick-composer" class="space-y-2 rounded-xl border border-[#E2E8F0] p-3">
+        <label class="block text-[13px] font-bold">운동
+          <select id="coach-quick-exercise" class="mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]"><option value="">운동 선택</option>${['스쿼트','레그프레스','벤치프레스','랫풀다운','시티드로우','숄더프레스','데드리프트','푸시업','레그컬','레그익스텐션','덤벨프레스','사이드레터럴레이즈'].map(name => '<option value="' + name + '">' + name + '</option>').join('')}<option value="__custom">직접 입력</option></select>
+          <input id="coach-quick-custom" placeholder="운동 이름 입력" class="hidden mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]">
+        </label>
+        <div class="grid grid-cols-3 gap-2">
+          <label class="text-[12px] font-bold">중량(kg)<input id="coach-quick-weight" type="number" min="0" max="1200" step="any" inputmode="decimal" placeholder="선택" class="mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]"></label>
+          <label class="text-[12px] font-bold">횟수<select id="coach-quick-reps" class="mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]">${Array.from({length:100},(_,i)=>'<option value="'+(i+1)+'"'+(i===11?' selected':'')+'>'+(i+1)+'회</option>').join('')}</select></label>
+          <label class="text-[12px] font-bold">세트<select id="coach-quick-count" class="mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]">${Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'"'+(i===2?' selected':'')+'>'+(i+1)+'세트</option>').join('')}</select></label>
+        </div>
+        <button id="coach-quick-add" type="button" class="w-full rounded-lg bg-[#F1F5F9] py-2 text-[13px] font-bold">＋ 운동 추가</button>
+      </div>
+      <label for="coach-quick-text" class="block text-[13px] font-bold">추가한 운동 · 직접 수정 가능</label>
+      <textarea id="coach-quick-text" rows="2" maxlength="3500"
+        class="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-[16px]"
+        placeholder="운동을 추가하면 여기에 표시돼요."></textarea>
+      <p class="text-[11px] text-[#475569]">중량을 비워두면 미입력으로 저장됩니다. 기존 문장 입력도 가능해요.</p>
       <label for="coach-quick-video" class="block text-[13px] font-bold">운동 영상 <span class="font-medium text-[#475569]">선택</span></label>
       <input id="coach-quick-video" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" class="w-full text-[14px]">
       <p id="coach-quick-attachment" aria-live="polite" class="hidden rounded-xl border border-[#DCE5EE] bg-[#F8FAFC] p-3 text-[13px]"></p>
@@ -270,36 +279,33 @@ export function openCoachQuickRegistration(api) {
     return result;
   };
   const initialMembers = loadMembers().catch(() => null);
-  function appendText(value, newLine = false) {
-    if (busy) return;
-    const current = input.value.trimEnd();
-    input.value = current + (current ? (newLine || input.value.endsWith('\n') ? '\n' : ' ') : '') + value;
+  const exercise = find('exercise'), custom = find('custom'), weight = find('weight'), reps = find('reps'), count = find('count'), add = find('add');
+  function addExercise() {
+    const name = (exercise.value === '__custom' ? custom.value : exercise.value).trim();
+    if (!name) { if (exercise.value === '__custom') throw new Error('운동 이름을 입력해 주세요.'); return false; }
+    const kg = weight.value.trim();
+    if (!weight.validity.valid || (kg && (!Number.isFinite(Number(kg)) || Number(kg) < 0 || Number(kg) > 1200))) throw new Error('중량을 확인해 주세요.');
+    const line = quickExerciseLine(name, kg, reps.value, count.value);
+    if (input.value.trimEnd().length + line.length + 1 > 3500) throw new Error('운동 기록이 너무 길어요.');
+    input.value = [input.value.trimEnd(), line].filter(Boolean).join('\n');
+    exercise.value = '';
+    custom.value = '';
+    custom.classList.add('hidden');
+    weight.value = '';
     input.dispatchEvent(new Event('input'));
-    input.focus();
+    return true;
   }
-  find('chips').addEventListener('click', event => {
-    const name = event.target.closest('button')?.dataset.exercise;
-    if (name) appendText(name, true);
+  add.addEventListener('click', () => {
+    if (busy) return;
+    try { if (!addExercise()) setStatus('운동 이름을 먼저 선택해 주세요.'); }
+    catch (error) { setStatus(error.message); }
   });
-  find('stats').addEventListener('click', event => {
-    const value = event.target.closest('button')?.dataset.stat;
-    if (value === '다음 운동') { input.value = input.value.trimEnd() + '\n'; input.dispatchEvent(new Event('input')); input.focus(); }
-    else if (value === '직전 수치') {
-      const lines = input.value.trimEnd().split('\n');
-      const previous = lines.at(-2)?.match(statStart);
-      const current = lines.at(-1);
-      if (!previous || !current || statStart.test(current)) {
-        setStatus('운동 이름을 추가한 뒤 직전 수치 버튼을 눌러 주세요.');
-        return;
-      }
-      appendText(lines.at(-2).slice(previous.index).trim());
-    }
-    else if (value) appendText(value);
-  });
+  exercise.addEventListener('change', () => { custom.classList.toggle('hidden', exercise.value !== '__custom'); });
+  [exercise, custom, weight, reps, count].forEach(control => control.addEventListener('input', clearReview));
   memberInput.addEventListener('change', () => { clearReview(); updateTarget(); });
   function lock(locked) {
     busy = locked;
-    [input, memberInput, dateInput, fileInput, selector, review, save, ...find('chips').querySelectorAll('button'), ...find('stats').querySelectorAll('button')].forEach((control) => { control.disabled = locked; });
+    [input, memberInput, dateInput, fileInput, selector, review, save, exercise, custom, weight, reps, count, add].forEach((control) => { control.disabled = locked; });
   }
   function clearReview() {
     draft = null;
@@ -367,6 +373,7 @@ export function openCoachQuickRegistration(api) {
     if (busy) return;
     clearReview();
     try {
+      if (exercise.value.trim()) addExercise();
       lock(true);
       setStatus('회원 정보를 확인하고 있어요.');
       await initialMembers;
@@ -411,6 +418,12 @@ export function openCoachQuickRegistration(api) {
       draft = null;
       fileInput.value = '';
       input.value = '';
+      exercise.value = '';
+      custom.value = '';
+      custom.classList.add('hidden');
+      weight.value = '';
+      reps.value = '12';
+      count.value = '3';
       summary.classList.add('hidden');
       label.classList.add('hidden');
       preparation = null;

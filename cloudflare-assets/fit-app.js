@@ -5429,6 +5429,7 @@
           : (personalWorkoutDone ? '오늘 배정된 개인 운동 완료!' : `🗓 PT 수업 예정${ptTime ? ` (${ptTime})` : ''}`);
         const lessonIcon = '<svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 004 0a2 2 0 00-4 0"/></svg>';
 
+        const showFullPtDiary = ptCount > 0 && state.selectedDate === getTodayKST();
         const ptDiaryCard = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="card-teal tap-scale w-full p-4 rounded-[22px] text-white text-left flex items-center gap-3 shadow-sm">
                 <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-white/20">${lessonIcon}</span>
                 <span class="flex-1 min-w-0">
@@ -5436,6 +5437,11 @@
                   <span class="block text-[12px] font-semibold mt-1">${ptCount && ptTime ? `${escapeHtml(ptTime)} · ` : ''}${diaryCount ? `${diaryCount}종목 · 수업 내용 보기` : '최근 수업 기록 확인하기'}</span>
                 </span>
                 <span class="shrink-0 text-lg font-bold" aria-hidden="true">›</span>
+              </button>`;
+        const compactPtDiary = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="tap-scale w-full rounded-xl bg-white px-3 py-2.5 text-left flex items-center gap-2 border border-[#E2E8F0]">
+                <span class="shrink-0 text-[#64748B]">${lessonIcon}</span>
+                <span class="flex-1 min-w-0 text-[12px] font-semibold text-[#475569]">최근 PT 일지${diaryDate ? ' · ' + escapeHtml(formatPtDate(diaryDate)) : ''}</span>
+                <span class="shrink-0 text-[#64748B]" aria-hidden="true">›</span>
               </button>`;
         const ptScheduleCard = `<button type="button" id="home-pt-schedule" class="tap-scale w-full p-4 rounded-[22px] bg-white text-left flex items-center gap-3 border border-[#DBEAFE] shadow-sm">
                 <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-[#1D4ED8] text-white">${lessonIcon}</span>
@@ -5464,7 +5470,7 @@
         return `
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
-            ${prioritizeHomework ? missionCard : ptDiaryCard}
+            ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 
@@ -5527,7 +5533,7 @@
             </section>
 
             ${!prioritizeHomework && showMission ? missionCard : ''}
-            ${prioritizeHomework ? ptDiaryCard : ''}
+            ${!showFullPtDiary ? compactPtDiary : ''}
 
             <!-- Magazine always visible on member home -->
             <!-- High-Visibility FIT-CONNECT MAGAZINE -->

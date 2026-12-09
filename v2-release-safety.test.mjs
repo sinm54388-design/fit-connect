@@ -1596,3 +1596,22 @@ test('quick registration saves separate coach cues and preserves existing notes 
   await saveCoachBatch(lesson,[],api);
   assert.equal(rows.length,3);
 });
+
+test('past PT diary is a compact shortcut below todays tasks; todays PT stays prominent', () => {
+  const run=app(async()=>Response.json({}));
+  run("state.memberTab='report'; state.loading=false; state.selectedDate=getTodayKST(); state.record.routines=[]; state.record.ptScheduled=false; state.insights={latestPt:{date:'2026-12-07',count:3}};");
+  const past=run('renderMemberView()');
+  assert.match(past,/id="home-pt-diary" data-diary-date="2026-12-07" class="tap-scale/);
+  assert.ok(past.indexOf('id="home-quick-workout"') < past.indexOf('id="home-pt-diary"'));
+  run("state.record.routines=[{id:'hw',name:'개인운동',routineType:'homework',sets:3}];");
+  const hw=run('renderMemberView()');
+  assert.ok(hw.indexOf('id="btn-home-mission"') < hw.indexOf('id="home-pt-diary"'));
+  run("state.record.ptScheduled=true; state.record.ptTime='20:00';");
+  const scheduled=run('renderMemberView()');
+  assert.ok(scheduled.indexOf('id="home-pt-schedule"') < scheduled.indexOf('id="home-pt-diary"'));
+  run("state.record.routines.push({id:'pt',name:'스쿼트',routineType:'pt',sets:3});");
+  const today=run('renderMemberView()');
+  assert.match(today,/id="home-pt-diary"[^>]+class="card-teal/);
+  assert.ok(today.indexOf('id="home-pt-diary"') < today.indexOf('id="home-quick-workout"'));
+  assert.equal((today.match(/id="home-pt-diary"/g)||[]).length,1);
+});

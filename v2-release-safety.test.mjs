@@ -1555,3 +1555,30 @@ test('quick registration camera and album append without losing prior mapping, m
   assert.match(source,/id="coach-quick-camera" type="file" accept="video\/\*" capture="environment"/);
   assert.match(source,/id="coach-quick-video" type="file" multiple/);
 });
+
+test('meal review check is coach-only, scoped, and supports cancel without changing feedback', async () => {
+  const stamp='2026-12-09T10:00:00.000Z';
+  const calls=[];
+  const fetch=async(url,init={})=>{
+    const path=new URL(url).pathname;
+    if(path.endsWith('/fit_members'))return Response.json([{id:'test-member'}]);
+    if(path.endsWith('/fit_mark_meal_checked')){
+      const body=JSON.parse(init.body);calls.push(body);
+      return Response.json(body.p_checked?stamp:null);
+    }
+    throw Error(path);
+  };
+  const mod=new vm.SourceTextModule(workerSource,{context:vm.createContext({fetch,URL,Response,Request,Headers,TextEncoder,TextDecoder,AbortSignal,performance,crypto,btoa,atob})});
+  await mod.link(()=>{});await mod.evaluate();
+  const env={TRAINER_PASSWORD:'fixture',SUPABASE_URL:'https://meal-review-fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture',MEMBER_SESSION_SECRET:'fixture-member-session-secret-long'};
+  const send=(extra)=>mod.namespace.default.fetch(new Request('https://fixture.test/api/records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'coachMealCheck',member:'QA',date,mealKey:'breakfast',checked:true,...extra})}),env);
+  assert.equal((await send({password:'wrong'})).status,403);
+  assert.equal((await send({session:'invalid'})).status,403);
+  assert.equal((await send({password:'fixture',mealKey:'invalid'})).status,400);
+  const response=await send({password:'fixture'});
+  assert.equal(response.status,200);assert.equal((await response.json()).checkedAt,stamp);
+  const cancel=await send({password:'fixture',checked:false});
+  assert.equal(cancel.status,200);assert.equal((await cancel.json()).invalidated,true);
+  assert.deepEqual(calls,[{p_member:'test-member',p_date:date,p_meal:'breakfast',p_checked:true},{p_member:'test-member',p_date:date,p_meal:'breakfast',p_checked:false}]);
+  assert.match(coachDetail,/data-meal-check/);assert.match(source,/신명진 트레이너가 확인했어요/);
+});

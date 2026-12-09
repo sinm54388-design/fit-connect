@@ -1,3 +1,9 @@
+export function homeworkProgress(routine) {
+  const total = Math.max(1, Number(routine.sets) || routine.completedSets?.length || 3);
+  const done = (Array.isArray(routine.completedSets) ? routine.completedSets : []).slice(0, total).filter(Boolean).length;
+  return { total, done, complete: done >= total };
+}
+
 export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest, queue = '' }) {
   const weekDaysList = buildWeekDays(detailDate);
   const initialPtDays = weekPtMap || Object.fromEntries(weekDaysList.map(({ fullDate }) => [
@@ -11,7 +17,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     draft.ptScheduled !== initialPtDays[date].ptScheduled ||
     (draft.ptScheduled && draft.ptTime.trim() !== initialPtDays[date].ptTime)
   ));
-  const routines = Array.isArray(daily.routines) ? daily.routines.map(r => ({ ...r })) : [];
+  const routines = Array.isArray(daily.routines) ? daily.routines.map(r => structuredClone(r)) : [];
   const expandedSets = {};
   let pendingNewVideoId = '';
 
@@ -229,6 +235,12 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
               <button type="button" id="cd-load-prev-btn" class="tap-scale px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-extrabold">📋 직전 불러오기</button>
             </div>
           </div>
+          ${(() => {
+            const homework = routines.filter(r => r.routineType === 'homework');
+            if (!homework.length) return '';
+            const done = homework.filter(r => homeworkProgress(r).complete).length;
+            return `<div class="rounded-xl bg-white border border-gray-200 p-3 space-y-1"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-[#475569]">회원 개인 숙제 진행률</span><span class="text-xs font-extrabold text-[#0F766E]">${done}/${homework.length} 종목 완료</span></div><progress class="w-full h-2 accent-teal-700" value="${done}" max="${homework.length}" aria-label="개인 숙제 완료 종목"></progress></div>`;
+          })()}
           ${routines.length ? routines.map((r, i) => {
             const prev = prevMap[r.name];
             const curW = Number(r.weight) || 0;
@@ -260,11 +272,16 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
                     <button type="button" data-di="${i}" class="cd-del-btn w-7 h-7 rounded-lg bg-red-50 text-red-500 font-bold text-xs ml-0.5" aria-label="종목 삭제">✕</button>
                   </div>
                 </div>
+                ${isHw ? (() => {
+                  const progress = homeworkProgress(r);
+                  return `<div class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 ${progress.complete ? 'bg-[#DCFCE7] text-[#166534]' : progress.done ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-white text-[#475569]'}"><span class="text-[12px] font-extrabold">${progress.complete ? '✓ 회원 운동 완료' : progress.done ? '진행 중' : '아직 미완료'}</span><span class="text-[11px] font-bold tabular-nums">${progress.done}/${progress.total} 세트</span></div>`;
+                })() : ''}
                 ${isExp ? `
                   <div class="space-y-1.5 pt-1 border-t border-gray-200/70">
                     ${r.setDetails.map((sd, sIdx) => `
                       <div class="flex items-center gap-1.5">
                         <span class="text-[11px] font-bold text-[#4B5563] w-10">${sIdx + 1}세트</span>
+                        ${isHw ? `<span class="text-[11px] font-bold ${r.completedSets?.[sIdx] ? 'text-[#0F766E]' : 'text-[#64748B]'}" aria-label="${r.completedSets?.[sIdx] ? '회원 완료' : '회원 미완료'}">${r.completedSets?.[sIdx] ? '✓' : '○'}</span>` : ''}
                         <input type="number" step="0.5" min="0" data-ri="${i}" data-si="${sIdx}" value="${escapeHtml(sd.weight || '')}" placeholder="kg" class="cd-sd-wt w-20 text-[12px] font-bold px-2.5 py-1.5 rounded-xl bg-white text-center tabular-nums" />
                         <span class="text-[11px] text-[#6B7280]">kg ×</span>
                         <input type="number" min="1" data-ri="${i}" data-si="${sIdx}" value="${escapeHtml(sd.reps || '12')}" placeholder="회" class="cd-sd-rp w-16 text-[12px] font-bold px-2 py-1.5 rounded-xl bg-white text-center tabular-nums" />

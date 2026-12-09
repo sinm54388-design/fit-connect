@@ -5438,10 +5438,13 @@
                 </span>
                 <span class="shrink-0 text-lg font-bold" aria-hidden="true">›</span>
               </button>`;
-        const compactPtDiary = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="tap-scale w-full rounded-xl bg-white px-3 py-2.5 text-left flex items-center gap-2 border border-[#E2E8F0]">
-                <span class="shrink-0 text-[#64748B]">${lessonIcon}</span>
-                <span class="flex-1 min-w-0 text-[12px] font-semibold text-[#475569]">최근 PT 일지${diaryDate ? ' · ' + escapeHtml(formatPtDate(diaryDate)) : ''}</span>
-                <span class="shrink-0 text-[#64748B]" aria-hidden="true">›</span>
+        const compactPtDiary = `<button type="button" id="home-pt-diary" data-diary-date="${escapeHtml(diaryDate)}" class="tap-scale w-full rounded-2xl bg-white px-3 py-2.5 text-left flex items-center gap-3 border" style="border-color:#CEDBEC">
+                <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:#EDF2F9;color:#25466E">${lessonIcon}</span>
+                <span class="flex-1 min-w-0">
+                  <span class="block text-[13px] font-extrabold" style="color:#183757">최근 PT 일지</span>
+                  <span class="block text-[11px] text-[#64748B] mt-0.5">${diaryDate ? escapeHtml(formatPtDate(diaryDate)) : '지난 수업 기록'}${diaryCount ? ' · ' + diaryCount + '개 종목' : ''}</span>
+                </span>
+                <span class="shrink-0 text-[11px] font-bold" style="color:#25466E">다시 보기 <span aria-hidden="true">›</span></span>
               </button>`;
         const ptScheduleCard = `<button type="button" id="home-pt-schedule" class="tap-scale w-full p-4 rounded-[22px] bg-white text-left flex items-center gap-3 border border-[#DBEAFE] shadow-sm">
                 <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-[#1D4ED8] text-white">${lessonIcon}</span>
@@ -5454,12 +5457,13 @@
         const missionCard = `
               <div class="p-4 rounded-[22px] transition flex items-center justify-between gap-2 shadow-[0_4px_20px_rgba(15,23,42,0.04)] ${personalWorkoutDone ? 'card-teal text-white' : 'bg-white text-[#111827]'}">
                 <button type="button" id="btn-home-mission" class="tap-scale flex items-center gap-3 text-left flex-1 min-w-0">
-                  <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${personalWorkoutDone ? 'bg-white/20 text-white' : 'bg-[#1D4ED8] text-white'}">
+                  <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white" style="background:${personalWorkoutDone ? 'rgba(255,255,255,.2)' : '#142E50'}">
                     ${lessonIcon}
                   </div>
                   <div class="min-w-0">
                     <span class="text-[10px] font-extrabold ${personalWorkoutDone ? 'text-white/80' : 'text-[#0F766E]'}">${missionLabel}</span>
-                    <p class="text-[14px] font-bold truncate">${escapeHtml(missionTitle)}</p>
+                    <p class="text-[15px] font-extrabold">개인운동 일지</p>
+                    <p class="text-[11px] font-semibold truncate">${escapeHtml(missionTitle)}</p>
                     <p class="text-[12px] font-semibold ${personalWorkoutDone ? 'text-white/90' : 'text-[#1D4ED8]'}">${pendingRoutine ? '개인 운동일지에서 체크하기 ›' : (homework.length ? '개인 운동일지 보기 ›' : '수업일지 보기 ›')}</p>
                   </div>
                 </button>
@@ -5470,7 +5474,10 @@
         return `
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
-            ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
+            <div class="space-y-2">
+              ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
+              ${!showFullPtDiary ? compactPtDiary : ''}
+            </div>
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 
@@ -5533,8 +5540,6 @@
             </section>
 
             ${!prioritizeHomework && showMission ? missionCard : ''}
-            ${!showFullPtDiary ? compactPtDiary : ''}
-
             <!-- Magazine always visible on member home -->
             <!-- High-Visibility FIT-CONNECT MAGAZINE -->
             <section class="rounded-[24px] p-5 bg-white shadow-[0_6px_24px_rgba(30,58,138,0.08)] border border-[#DBEAFE] space-y-3">

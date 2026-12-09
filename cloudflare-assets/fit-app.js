@@ -1762,6 +1762,7 @@
         dailyCheckin: { ...baseDaily.dailyCheckin, ...recObj.dailyCheckin },
         diet: mergeDietRecords(asObj?.diet, recObj?.diet, recObj?.deletedPhotoMeals || []),
         mealFeedback: recObj.mealFeedback || {},
+        mealReview: recObj.mealReview || {},
         ...(recObj.coachFeedbackStored ? { headerMessage: recObj.headerMessage, feedback: recObj.feedback } : {})
       };
 
@@ -1770,6 +1771,7 @@
         state.record = {
           headerMessage: d.headerMessage || '',
           mealFeedback: d.mealFeedback || {},
+          mealReview: d.mealReview || {},
           routines: Array.isArray(d.routines) ? d.routines : [],
           reflection: d.reflection || { good: '', bad: '' },
           diet: {
@@ -3273,6 +3275,7 @@
           if (res?.status !== 'success') throw new Error(res?.code || '삭제 실패');
           // Clear the local copy and cache only after the authoritative save.
           state.record.diet[mealKey] = { ...(state.record.diet[mealKey] || {}), photos: [], photo: '' };
+          if(state.record.mealReview)delete state.record.mealReview[mealKey];
           saveCachedMemberData(state.selectedDate);
           closeModal();
           renderAll();
@@ -3328,6 +3331,7 @@
           const stillCurrent = state.memberName === member && state.selectedDate === date;
           if (stillCurrent) {
             state.record.diet[mealKey] = updated;
+            if(state.record.mealReview)delete state.record.mealReview[mealKey];
             saveCachedMemberData(date);
           }
           if (!stillCurrent || document.getElementById('meal-form') !== modalForm) {
@@ -4266,7 +4270,7 @@
                   workoutToday: Boolean(m.workoutToday || am.workoutToday),
                   dietToday: Boolean(m.dietToday || am.dietToday),
                   pendingWorkout: Boolean(m.pendingWorkout || am.pendingWorkout),
-                  pendingDiet: Boolean(m.pendingDiet || am.pendingDiet),
+                  pendingDiet: Boolean(m.dietToday ? m.pendingDiet : (m.pendingDiet || am.pendingDiet)),
                   feedbackDone: Boolean(m.feedbackDone || am.feedbackDone),
                   weeklyWorkoutDays: Math.max(Number(m.weeklyWorkoutDays) || 0, Number(am.weeklyWorkoutDays) || 0)
                 };
@@ -4408,6 +4412,7 @@
         diet: mergedCoachDiet,
         ...(asObj && hasDietData(asObj) ? { feedback: asObj.feedback || baseChosen?.feedback, memos: (Array.isArray(asObj.memos) && asObj.memos.length) ? asObj.memos : baseChosen?.memos } : {}),
         mealFeedback: recObj?.mealFeedback || {},
+        mealReview: recObj?.mealReview || {},
         ...(recObj?.coachFeedbackStored
           ? { headerMessage: recObj.headerMessage, feedback: recObj.feedback }
           : {})
@@ -4678,7 +4683,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261207-meal-feedback-4').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261209-meal-review-1').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -5714,6 +5719,7 @@
                       <button type="button" data-meal-photo-key="${key}" data-meal-photo-label="${label}" class="member-photo-delete-btn tap-scale shrink-0 px-2.5 py-2 rounded-lg text-red-600 text-[11px] font-bold">사진 삭제</button>
                     </div>
                   ` : ''}
+                  ${state.record.mealReview?.[key]?.checkedAt && !state.record.mealReview[key].invalidated ? `<div class="rounded-xl bg-[#F0FDFA] p-2.5 text-[12px] font-bold text-[#0F766E]">✓ 신명진 트레이너가 확인했어요.<span class="block mt-1 font-medium text-[11px]">${escapeHtml(new Date(state.record.mealReview[key].checkedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></div>` : ''}
                   ${state.record.mealFeedback?.[key] ? `<div class="rounded-xl bg-[#F0FDFA] p-3"><p class="text-[11px] font-bold text-[#0F766E]">명진 트레이너의 ${label} 피드백</p><p class="mt-1 text-[13px] whitespace-pre-wrap text-[#111827]">${escapeHtml(state.record.mealFeedback[key])}</p></div>` : ''}
                 </div>
               `;
@@ -5940,7 +5946,7 @@
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" data-cfilter="today" class="c-filter-btn rounded-full bg-white/10 px-3 py-2 text-xs font-bold">오늘 기록 ${todayList.length}명</button>
-                <button type="button" data-cfilter="diet" aria-pressed="${state.coachFilter === 'diet'}" class="c-filter-btn tap-scale rounded-full px-3 py-2 text-[12px] font-bold ${state.coachFilter==='diet'?'bg-white text-[#1E3A8A]':'bg-white/15 text-white'}">🍽 식단 미답변 ${pendingDietList.length}명</button>
+                <button type="button" data-cfilter="diet" aria-pressed="${state.coachFilter === 'diet'}" class="c-filter-btn tap-scale rounded-full px-3 py-2 text-[12px] font-bold ${state.coachFilter==='diet'?'bg-white text-[#1E3A8A]':'bg-white/15 text-white'}">🍽 식단 미확인 ${pendingDietList.length}명</button>
                 <button type="button" data-cfilter="workout" aria-pressed="${state.coachFilter === 'workout'}" class="c-filter-btn tap-scale rounded-full px-3 py-2 text-[12px] font-bold ${state.coachFilter==='workout'?'bg-white text-[#1E3A8A]':'bg-white/15 text-white'}">🏋 운동 미답변 ${pendingWorkoutList.length}명</button>
               </div>
               <div class="rounded-xl bg-white/10 px-3 py-2.5 text-[11px] text-white/90">
@@ -5966,7 +5972,7 @@
                 const pending = isPending(m);
                 const gapDays = daysBetween(m.lastDate, state.selectedDate);
                 const badges = [];
-                if (m.pendingDiet) badges.push('식단 미답변');
+                if (m.pendingDiet) badges.push('식단 미확인');
                 if (m.pendingWorkout) badges.push('운동 피드백');
                 if (Number(m.directPendingVideos || 0) > 0) badges.push(`영상 ${m.directPendingVideos}건`);
                 if (gapDays >= 4) badges.push(`${gapDays}일 미접속`);
@@ -6258,6 +6264,7 @@
             if (res?.status !== 'success') throw new Error(res?.code || '삭제 실패');
             if (targetMember === state.memberName && targetDate === state.selectedDate) {
               state.record.diet[mealKey] = { ...state.record.diet[mealKey], photos: [], photo: '' };
+              if(state.record.mealReview)delete state.record.mealReview[mealKey];
               saveCachedMemberData(targetDate);
               renderAll();
             }

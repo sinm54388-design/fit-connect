@@ -200,15 +200,30 @@ export async function saveCoachSession(lesson, file, upload, api) {
   return { alreadySaved: newItems.length === 0 };
 }
 
+export function quickWorkoutText(text, selectedMember) {
+  const value = text.trim();
+  return selectedMember ? selectedMember + ' ' + value : value;
+}
+
 function option(label, value) { return new Option(label, value); }
 
 export function openCoachQuickRegistration(api) {
   api.open('수업 일지 빠른 등록', `
     <form id="coach-quick-form" class="space-y-3 text-[#111827]">
-      <label for="coach-quick-text" class="block text-[13px] font-bold">회원 이름 · 날짜 · 운동 기록</label>
+      <label class="block text-[13px] font-bold">회원 선택
+        <select id="coach-quick-member" class="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-white p-2 text-[16px]"><option value="">직접 입력 / 회원 목록 불러오는 중</option></select>
+      </label>
+      <label for="coach-quick-text" class="block text-[13px] font-bold">운동 기록</label>
+      <div id="coach-quick-chips" class="flex flex-wrap gap-2">
+        ${['스쿼트','레그프레스','벤치프레스','랫풀다운','시티드로우','숄더프레스','데드리프트','푸시업'].map(name => '<button type="button" data-exercise="' + name + '" class="rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-[12px] font-bold">' + name + '</button>').join('')}
+      </div>
       <textarea id="coach-quick-text" rows="4" maxlength="3500" required
         class="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[16px]"
-        placeholder="테스트회원 스쿼트 40 10 3"></textarea>
+        placeholder="회원 선택 후 스쿼트 40 10 3"></textarea>
+      <div class="flex flex-wrap gap-2" id="coach-quick-stats">
+        ${['맨몸','10회','12회','15회','3세트','4세트','직전 수치','다음 운동'].map(value => '<button type="button" data-stat="' + value + '" class="rounded-lg bg-[#F1F5F9] px-2.5 py-2 text-[12px] font-bold">' + value + '</button>').join('')}
+      </div>
+      <p class="text-[12px] text-[#475569]">회원 선택 후 운동 버튼을 누르거나 아이폰 키보드 받아쓰기로 입력하세요. 숫자는 중량 · 횟수 · 세트 순서입니다.</p>
       <label class="block text-[13px] font-bold">수업 날짜 <input id="coach-quick-date" type="date" required class="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-white p-2 text-[16px]"></label>
       <details class="text-[13px] text-[#475569]">
         <summary class="font-bold text-[#1E3A8A]">입력 예시</summary>
@@ -230,7 +245,7 @@ export function openCoachQuickRegistration(api) {
   const form = document.getElementById('coach-quick-form');
   const find = (name) => form.querySelector('#coach-quick-' + name);
   const input = find('text'), fileInput = find('video'), selector = find('target'), label = find('target-label');
-  const dateInput = find('date');
+  const dateInput = find('date'), memberInput = find('member');
   dateInput.value = api.selectedDate || kstDate.format(new Date());
   const review = find('review'), summary = find('summary'), save = find('save'), status = find('status');
   const setStatus = (value) => { status.textContent = value; };
@@ -244,9 +259,47 @@ export function openCoachQuickRegistration(api) {
     setStatus(error?.status === 403 ? '코치 로그인이 만료됐어요. FIT-CONNECT에서 다시 로그인해 주세요.' : (error.message || '잠시 후 다시 시도해 주세요.') + ' · 등록 실패. 첨부를 유지했으니 다시 시도해 주세요.');
   };
   let draft, memberList, preparation, busy = false;
+  const workoutText = () => quickWorkoutText(input.value, memberInput.value);
+  const loadMembers = async () => {
+    const result = await api.members(dateInput.value);
+    if (!Array.isArray(result?.members) || !Array.isArray(result?.nativeMembers)) throw new Error('회원 목록을 확인하지 못했어요.');
+    memberList = result;
+    const selected = memberInput.value;
+    memberInput.replaceChildren(option('직접 입력', ''), ...result.nativeMembers.slice().sort((a,b) => a.localeCompare(b,'ko')).map(name => option(name,name)));
+    memberInput.value = selected;
+    return result;
+  };
+  const initialMembers = loadMembers().catch(() => null);
+  function appendText(value, newLine = false) {
+    if (busy) return;
+    const current = input.value.trimEnd();
+    input.value = current + (current ? (newLine || input.value.endsWith('\n') ? '\n' : ' ') : '') + value;
+    input.dispatchEvent(new Event('input'));
+    input.focus();
+  }
+  find('chips').addEventListener('click', event => {
+    const name = event.target.closest('button')?.dataset.exercise;
+    if (name) appendText(name, true);
+  });
+  find('stats').addEventListener('click', event => {
+    const value = event.target.closest('button')?.dataset.stat;
+    if (value === '다음 운동') { input.value = input.value.trimEnd() + '\n'; input.dispatchEvent(new Event('input')); input.focus(); }
+    else if (value === '직전 수치') {
+      const lines = input.value.trimEnd().split('\n');
+      const previous = lines.at(-2)?.match(statStart);
+      const current = lines.at(-1);
+      if (!previous || !current || statStart.test(current)) {
+        setStatus('운동 이름을 추가한 뒤 직전 수치 버튼을 눌러 주세요.');
+        return;
+      }
+      appendText(lines.at(-2).slice(previous.index).trim());
+    }
+    else if (value) appendText(value);
+  });
+  memberInput.addEventListener('change', () => { clearReview(); updateTarget(); });
   function lock(locked) {
     busy = locked;
-    [input, dateInput, fileInput, selector, review, save].forEach((control) => { control.disabled = locked; });
+    [input, memberInput, dateInput, fileInput, selector, review, save, ...find('chips').querySelectorAll('button'), ...find('stats').querySelectorAll('button')].forEach((control) => { control.disabled = locked; });
   }
   function clearReview() {
     draft = null;
@@ -258,7 +311,7 @@ export function openCoachQuickRegistration(api) {
     label.classList.add('hidden');
     if (!fileInput.files.length) return;
     let parsed;
-    try { parsed = parseWorkout(input.value, new Date(), memberList?.members, dateInput.value); } catch { return; }
+    try { parsed = parseWorkout(workoutText(), new Date(), memberList?.members, dateInput.value); } catch { return; }
     const current = selector.value;
     selector.replaceChildren(option('종목 선택', ''), ...parsed.exercises.map(({ name }) => option(name, name)));
     selector.value = parsed.videoExercise || (parsed.exercises.length === 1 ? parsed.exercises[0].name : current);
@@ -316,9 +369,10 @@ export function openCoachQuickRegistration(api) {
     try {
       lock(true);
       setStatus('회원 정보를 확인하고 있어요.');
-      memberList = await api.members(kstDate.format(new Date()));
+      await initialMembers;
+      if (!memberList) await loadMembers();
       if (!Array.isArray(memberList?.members) || !Array.isArray(memberList?.nativeMembers)) throw new Error('회원 목록을 확인하지 못했어요.');
-      const lesson = parseWorkout(input.value, new Date(), memberList.members, dateInput.value);
+      const lesson = parseWorkout(workoutText(), new Date(), memberList.members, dateInput.value);
       if (!memberList.nativeMembers.includes(lesson.member)) throw new Error('이 회원은 회원 상세 화면에서 일지를 등록해 주세요.');
       dateInput.value = lesson.date;
       const file = fileInput.files[0];
@@ -356,6 +410,9 @@ export function openCoachQuickRegistration(api) {
       save.classList.add('hidden');
       draft = null;
       fileInput.value = '';
+      input.value = '';
+      summary.classList.add('hidden');
+      label.classList.add('hidden');
       preparation = null;
       showAttachment(file ? '영상 등록 완료 · ' + describeFile(file) : '');
       api.onSaved(lesson.date);

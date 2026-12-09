@@ -1604,7 +1604,7 @@ test('past PT diary is a visible compact shortcut below workout note; todays PT 
   assert.match(past,/id="home-pt-diary" data-diary-date="2026-12-07" class="tap-scale/);
   assert.ok(past.indexOf('오늘 운동노트</h1>') < past.indexOf('id="home-pt-diary"'));
   assert.ok(past.indexOf('id="home-pt-diary"') < past.indexOf('id="home-quick-workout"'));
-  assert.match(past,/background:#2456A6/);
+  assert.match(past,/background:#0D756C/);
   assert.match(past,/최근 PT 일지[\s\S]*3개 종목[\s\S]*다시 보기/);
   run("state.record.routines=[{id:'hw',name:'개인운동',routineType:'homework',sets:3}];");
   const hw=run('renderMemberView()');

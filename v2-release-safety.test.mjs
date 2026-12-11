@@ -949,7 +949,7 @@ test('Worker retries a check-in write conflict and preserves intervening record 
   await mod.link(() => {});
   await mod.evaluate();
   const response = await mod.namespace.default.fetch(new Request('https://fixture.test/api/records', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dailyCheckin', password: 'fixture', member: 'QA', date, checkin: { mood: 'good', cardioMinutes: 25 } })
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dailyCheckin', password: 'fixture', member: 'QA', date, checkin: { mood: 'good', cardioMinutes: 25, bodyWeightKg: 72.5 } })
   }), { TRAINER_PASSWORD: 'fixture', SUPABASE_URL: 'https://storage-fixture.supabase.co', SUPABASE_SECRET_KEY: 'fixture' });
   assert.equal(response.status, 200);
   const { data } = await response.json();
@@ -958,6 +958,7 @@ test('Worker retries a check-in write conflict and preserves intervening record 
   assert.equal(data.dailyCheckin.diet, 'done');
   assert.equal(data.dailyCheckin.mood, 'good');
   assert.equal(data.dailyCheckin.cardioMinutes, 25);
+  assert.equal(data.dailyCheckin.bodyWeightKg, 72.5);
   assert.equal(memberLookups, 1);
 });
 

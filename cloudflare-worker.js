@@ -546,7 +546,7 @@ function doneRoutines(data) {
 }
 async function memberRowsAscending(supaGet,memberId,date) {
   const pageSize=1000;
-  const prefix='/rest/v1/fit_daily_records?select=record_date,routines:data->routines,diet:data->diet,feedback:data->feedback'+
+  const prefix='/rest/v1/fit_daily_records?select=record_date,routines:data->routines,diet:data->diet,feedback:data->feedback,checkin:data->dailyCheckin'+
     '&member_id=eq.'+encodeURIComponent(memberId)+'&record_date=lte.'+date+
     '&order=record_date.desc&limit='+pageSize;
   const rows=[];
@@ -557,8 +557,9 @@ async function memberRowsAscending(supaGet,memberId,date) {
     if(page.length<pageSize)break;
   }
   return rows.reverse().map(r=>({date:String(r.record_date),
-    data:{routines:r.routines,diet:r.diet,feedback:r.feedback}}));
+    data:{routines:r.routines,diet:r.diet,feedback:r.feedback,dailyCheckin:r.checkin}}));
 }
+function validBodyWeight(value) { return typeof value==='number'&&Number.isFinite(value)&&value>=20&&value<=500&&Math.abs(value*10-Math.round(value*10))<1e-7; }
 function buildMemberInsights(rows,date) {
   const start=weekMonday(date),lastStart=shiftDay(start,-7),end=shiftDay(start,6);
   const weeklyBucket=()=>({days:new Set(),sets:0,exercises:0,latest:{}});
@@ -649,7 +650,7 @@ function buildMemberInsights(rows,date) {
     item.points=[...byDay.values()].slice(-24);
     return item;
   }).sort((a,b)=>b.points.length-a.points.length).slice(0,30);
-  return {status:'success',partial:true,latestPt,
+  return {status:'success',partial:true,latestPt,bodyWeightHistory:rows.filter(r=>validBodyWeight(r.data?.dailyCheckin?.bodyWeightKg)).slice(-90).map(r=>({date:r.date,kg:r.data.dailyCheckin.bodyWeightKg})),
     careSummary:{start,end:date,workoutDays:care.workoutDays.size,dietDays:care.dietDays.size,feedbackDays:care.feedbackDays.size},
     weekly:{start,end,current:weeklyStat(week.current),previous:weeklyStat(week.previous),improvements},
     monthly:{month,previousMonth:prevMonth,current:monthlyStat(monthly.current),
@@ -1076,8 +1077,10 @@ async function handleRecords(request,env) {
       const hasCardio=Object.hasOwn(raw,'cardioMinutes');
       const cardioMinutes=raw.cardioMinutes;
       if(hasCardio&&(!Number.isInteger(cardioMinutes)||cardioMinutes<0||cardioMinutes>1440))return json({status:'error',code:'invalid_cardio_minutes'},400);
-      if(!workout&&!diet&&!mood&&!hasCardio)return json({status:'error',code:'invalid_checkin'},400);
-      const changes={...(workout?{workout}:{}),...(diet?{diet}:{}),...(mood?{mood}:{}),...(hasCardio?{cardioMinutes}:{})};
+      const hasWeight=Object.hasOwn(raw,'bodyWeightKg');
+      if(hasWeight&&!validBodyWeight(raw.bodyWeightKg))return json({status:'error',code:'invalid_body_weight'},400);
+      if(!workout&&!diet&&!mood&&!hasCardio&&!hasWeight)return json({status:'error',code:'invalid_checkin'},400);
+      const changes={...(workout?{workout}:{}),...(diet?{diet}:{}),...(mood?{mood}:{}),...(hasCardio?{cardioMinutes}:{}),...(hasWeight?{bodyWeightKg:raw.bodyWeightKg}:{})};
       const table='/rest/v1/fit_daily_records';
       const scope='member_id=eq.'+encodeURIComponent(memberId)+'&record_date=eq.'+date;
       const headers={...DAILY_RECORD_WRITER,apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),'Content-Type':'application/json',Prefer:'return=representation'};
@@ -1541,7 +1544,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '71946a202da020e4'],
+  ['/fit-app.js', '37a1f883d37a6db8'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

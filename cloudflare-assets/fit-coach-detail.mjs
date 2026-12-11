@@ -192,6 +192,10 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           <span class="text-[13px] font-extrabold text-[#1D4ED8]">유산소 운동 · 선택 날짜</span>
           <span class="text-[16px] font-extrabold text-[#111827]">${Number.isInteger(chk.cardioMinutes) ? chk.cardioMinutes + '분' : '미기록'}</span>
         </div>
+        <div class="rounded-2xl bg-[#EFF6FF] p-3.5 flex items-center justify-between gap-2">
+          <span class="text-[13px] font-extrabold text-[#1D4ED8]">체중 · 선택 날짜</span>
+          <span class="text-[16px] font-extrabold text-[#111827]">${Number.isFinite(chk.bodyWeightKg) ? chk.bodyWeightKg + 'kg' : '미기록'}</span>
+        </div>
         <!-- Quick Status & Handover -->
         <div class="p-3.5 rounded-2xl hero-navy text-white flex flex-col gap-2">
           <div class="min-w-0">

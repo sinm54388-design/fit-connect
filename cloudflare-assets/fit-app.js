@@ -4683,7 +4683,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261209-cardio-1').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261211-weight-1').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -5387,6 +5387,22 @@
         openFormGuideModal(item.name, item.note, item.videoUrl, item.videoId));
     }
 
+    function renderBodyWeightCard(showHistory = false) {
+      const kg = state.record.dailyCheckin?.bodyWeightKg;
+      const history = [...(state.insights?.bodyWeightHistory || [])].filter(r=>Number.isFinite(r.kg));
+      if (Number.isFinite(kg)) {
+        const i = history.findIndex(r=>r.date===state.selectedDate);
+        if(i>=0) history[i]={date:state.selectedDate,kg}; else history.push({date:state.selectedDate,kg});
+      }
+      history.sort((a,b)=>b.date.localeCompare(a.date));
+      return `<section class="bg-white rounded-[24px] p-4 border border-[#DBEAFE] shadow-sm space-y-2">
+        <div class="flex items-center justify-between"><h2 class="text-[15px] font-extrabold text-[#111827]">체중 기록</h2><span class="text-[11px] text-[#475569]">${escapeHtml(state.selectedDate)} · 선택 기록</span></div>
+        <form id="body-weight-form" class="flex items-center gap-2"><input aria-label="체중(kg)" type="number" min="20" max="500" step="0.1" inputmode="decimal" required placeholder="예: 72.5" value="${Number.isFinite(kg)?kg:''}" class="min-w-0 flex-1 rounded-xl border border-[#CBD5E1] bg-white p-3 text-[16px] text-[#111827]"><span class="text-[12px] text-[#475569]">kg</span><button type="submit" class="shrink-0 rounded-xl bg-[#0F766E] px-4 py-3 text-white text-[13px] font-bold">저장</button></form>
+        <p id="body-weight-status" role="status" class="text-[12px] text-[#475569]">${Number.isFinite(kg)?'저장된 기록: '+kg+'kg':'원할 때 기록해 주세요.'}</p>
+        ${showHistory?`<div class="border-t border-[#DBEAFE] pt-2 space-y-1"><h3 class="text-[13px] font-bold">최근 체중 기록</h3>${history.length?history.slice(0,30).map(r=>`<div class="flex justify-between text-[13px]"><span>${escapeHtml(r.date)}</span><span class="font-bold tabular-nums">${r.kg} kg</span></div>`).join(''):'<p class="text-[12px] text-[#475569]">아직 기록이 없어요.</p>'}</div>`:''}
+      </section>`;
+    }
+
     function renderMemberView() {
       if (state.loading) {
         return `<div class="space-y-3.5"><div class="h-60 rounded-[26px] skeleton"></div><div class="grid grid-cols-2 gap-3"><div class="h-32 rounded-[22px] skeleton"></div><div class="h-32 rounded-[22px] skeleton"></div></div><div class="h-40 rounded-[24px] skeleton"></div></div>`;
@@ -5538,6 +5554,7 @@
               </div>
             </section>
 
+            ${renderBodyWeightCard()}
             ${!prioritizeHomework && showMission ? missionCard : ''}
             <!-- Magazine always visible on member home -->
             <!-- High-Visibility FIT-CONNECT MAGAZINE -->
@@ -5755,6 +5772,7 @@
         const imps = state.insights?.weekly?.improvements || [];
         return `
           <div class="space-y-3.5 animate-in">
+            ${renderBodyWeightCard(true)}
             <section class="rounded-[24px] bg-[#EFF6FF] border border-[#DBEAFE] p-4 flex items-center justify-between gap-3">
               <div class="min-w-0"><p class="text-[11px] font-bold text-[#1D4ED8]">MY PROGRESS</p><h2 class="text-[16px] font-extrabold text-[#0F172A] mt-1">나의 4주 변화 리포트</h2><p class="text-[11px] text-[#475569] mt-1">운동 기록 · 움직임 평가 · 영상 비교</p></div>
               <button id="fit-open-report" class="shrink-0 px-3 py-2.5 hero-navy rounded-xl text-white text-[12px] font-bold">보기 ›</button>
@@ -6255,6 +6273,29 @@
       });
       const wMinus = document.getElementById('btn-water-minus');
       if (wMinus) wMinus.addEventListener('click', () => addWaterCup(-250));
+
+      document.getElementById('body-weight-form')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form=event.currentTarget, input=form.querySelector('input'), button=form.querySelector('button');
+        const status=document.getElementById('body-weight-status'), kg=Number(input.value);
+        if (!input.value || !input.checkValidity() || !Number.isFinite(kg)) return;
+        if (!state.isLive || state.dayReadError) { status.textContent='회원 전용 링크에서 최신 기록을 불러와 주세요.'; return; }
+        const member=state.memberName, date=state.selectedDate, session=state.session;
+        button.disabled=input.disabled=true;
+        status.textContent='저장 중…';
+        try {
+          const result=await postRecords({action:'dailyCheckin',member,date,session,checkin:{bodyWeightKg:kg}});
+          if(result.data?.dailyCheckin?.bodyWeightKg!==kg) throw Error('save_unconfirmed');
+          if(state.memberName===member && state.selectedDate===date && state.session===session) {
+            state.record.dailyCheckin.bodyWeightKg=kg;
+            if(state.insights) state.insights.bodyWeightHistory=[...(state.insights.bodyWeightHistory||[]).filter(r=>r.date!==date),{date,kg}];
+            saveCachedMemberData(date);
+            renderAll();
+          }
+          if(status.isConnected) status.textContent='저장 완료: '+kg+'kg';
+        } catch { if(status.isConnected) status.textContent='저장 실패 · 다시 시도해 주세요.'; }
+        finally { button.disabled=input.disabled=false; }
+      });
 
       document.getElementById('cardio-form')?.addEventListener('submit', async event => {
         event.preventDefault();

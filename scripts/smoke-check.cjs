@@ -59,7 +59,7 @@ new vm.SourceTextModule(coachDetail, { identifier: 'fit-coach-detail.mjs' });
   assert(html.includes('redrawItems()') && html.includes('recomputeItems()'), name + ': item totals/editor refresh missing');
   assert(html.includes("foods:foodEntries.map"), name + ': structured meal foods not saved');
   assert(html.includes("const savedItems=Array.isArray(m.foods)"), name + ': legacy meal migration not guarded');
-  assert(html.includes("const recentKey='fit_food_recent_session_v1'"), name + ': recent foods not tab scoped');
+  assert(html.includes("const recentKey='fit_food_recent_session_v1_'+encodeURIComponent(state.memberName)") && html.includes("sessionStorage.getItem(recentKey)") && html.includes("sessionStorage.setItem(recentKey,"), name + ': recent foods not tab/member scoped');
   assert(html.includes("if (state.coachFilter === 'diet')") && html.includes("state.coachFilter === 'workout'"), name + ': category feedback filters missing');
   assert(html.includes('data-cfilter="diet"') && html.includes('data-cfilter="workout"'), name + ': diet/workout coach links missing');
   assert(html.includes("['videos', '영상 대기', videoWaiting]"), name + ': video feedback inbox missing');
@@ -68,11 +68,9 @@ new vm.SourceTextModule(coachDetail, { identifier: 'fit-coach-detail.mjs' });
   assert(html.includes('mergeDietRecords(asObj?.diet, recObj?.diet, recObj?.deletedPhotoMeals || [])'), name + ': photo merge missing');
 }
 // Exercise the actual merge implementation, not just source string presence.
-const mergeSource = app.match(/    function mergeDietRecords\([\s\S]*?\n    }\n\n    function unwrapDailyRecord/);
+const mergeSource = app.match(/    function extractPhotoSources\([\s\S]*?\n    }\n\n    function unwrapDailyRecord/);
 assert(mergeSource, 'mergeDietRecords source not found');
-const mergeContext = vm.createContext({
-  extractPhotoSrc: meal => (Array.isArray(meal?.photos) ? meal.photos[0] : '') || meal?.photo || ''
-});
+const mergeContext = vm.createContext({});
 vm.runInContext(mergeSource[0].replace(/\n    function unwrapDailyRecord$/, ''), mergeContext);
 const oldDiet = { lunch: { desc: 'old mirror', cal: '100', foods: [], photos: [] } };
 const newDiet = { lunch: { desc: 'egg 2개', cal: '155', foods: [{ name: '삶은 계란', grams: 100, kcal: 155 }], photos: ['direct:photo'] } };

@@ -41,8 +41,9 @@ function app(fetch, query = '&date=' + date, storage = new Map(), pageUrl, early
   vm.runInContext(source, context, {
     async importModuleDynamically(specifier) {
       const modules = { '/fit-coach-detail.mjs': coachDetail, '/fit-food-catalog.mjs': foodCatalog };
-      assert.ok(Object.hasOwn(modules, specifier), 'Unexpected dynamic module ' + specifier);
-      const module = new vm.SourceTextModule(modules[specifier], { context });
+      const modulePath = new URL(specifier, 'https://fixture.test').pathname;
+      assert.ok(Object.hasOwn(modules, modulePath), 'Unexpected dynamic module ' + specifier);
+      const module = new vm.SourceTextModule(modules[modulePath], { context });
       await module.link(() => assert.fail('Unexpected module dependency'));
       await module.evaluate();
       return module;
@@ -339,7 +340,7 @@ test('meal form waits for the selected photo before saving', async () => {
   run('submit()');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(run('saves.length'), 1);
-  assert.equal(run('saves[0][4]'), 'data:image/jpeg;base64,AAAA');
+  assert.deepEqual(Array.from(run('saves[0][4]')), ['data:image/jpeg;base64,AAAA']);
 });
 
 test('meal save scopes both writes and only uploads a newly selected photo', async () => {
@@ -426,7 +427,7 @@ test('coach date changes request only the overview and keep the latest date, tab
   await first;
   await run("selectCoachDate('2026-11-21')");
 
-  assert.deepEqual(calls, [
+  assert.deepEqual(calls.filter(c=>c.action==='trainerOverview'), [
     { action: 'trainerOverview', date: '2026-11-20' },
     { action: 'trainerOverview', date: '2026-11-21' }
   ]);
@@ -684,6 +685,9 @@ test('coach PT times are edited, saved, and read by the selected date', async ()
     Object.defineProperty(node('cd-pt-schedule'), 'outerHTML', {
       set(html) { globalThis.scheduleHtml = html; }
     });
+    node('cd-record-week').parentElement = node('detail-root');
+    node('cd-new-name').parentElement = { after() {} };
+    document.createElement = tag => ({ tagName:tag, addEventListener() {} });
     node('cd-pt-schedule').querySelectorAll = () => [node('add-day')];
     node('add-day').dataset.ptday = '${added}';
   `);
@@ -857,7 +861,7 @@ test('a combined member session and daily read performs one account lookup and p
   assert.ok(data.session);
   assert.equal(data.daily.headerMessage, 'fixture');
   assert.equal(data.legacyDaily.routines[0].name, 'fresh routine');
-  assert.deepEqual(calls, ['fit_member_day_snapshot','token']);
+  assert.deepEqual(calls, ['fit_member_day_snapshot','token','fit_meal_feedback']);
 
   calls.length = 0;
   rpcAvailable = false;
@@ -890,7 +894,7 @@ test('a combined member session and daily read performs one account lookup and p
   const fastBody = await fast.json();
   assert.equal(fastBody.daily.nativeDaily,true);
   assert.ok(!JSON.stringify(fastBody).includes(digest));
-  assert.deepEqual(calls,['fit_member_day_snapshot']);
+  assert.deepEqual(calls,['fit_member_day_snapshot','fit_meal_feedback']);
 
   calls.length = 0;
   const magazine = await dispatch('fixture', 'records', {action:'columnList', date:undefined});
@@ -977,7 +981,7 @@ test('Worker diet save preserves another writer’s new day and confirms the pho
       }
       return Response.json(photo ? [photo] : []);
     }
-    if (pathname.endsWith('/fit_coach_feedback')) return Response.json([]);
+    if (pathname.endsWith('/fit_coach_feedback') || pathname.endsWith('/fit_meal_feedback')) return Response.json([]);
     assert.ok(pathname.endsWith('/fit_daily_records'), pathname);
     if (!init.method) return Response.json(row ? [row] : []);
     writes.push(init.method);

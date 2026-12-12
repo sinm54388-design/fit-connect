@@ -5419,7 +5419,6 @@
       const ds = getDietStats();
       const score = computeCareScore();
       const chk = state.record.dailyCheckin || {};
-      const checkedCount = [chk.workout, chk.diet, chk.mood].filter(Boolean).length;
       const workoutPoint = getDailyWorkoutPoint(state.selectedDate);
       const coachNote = state.record.headerMessage || state.record.feedback?.workout;
       const pr = state.insights?.weekly?.improvements?.[0];
@@ -5558,18 +5557,7 @@
               <div class="flex items-center justify-between gap-2"><p data-weight-status role="status" class="text-[11px] text-[#64748B] min-w-0"></p><span data-weight-badge class="hidden text-[11px] font-semibold text-[#526987]"></span></div>
             </section>`:''}
 
-            <section class="bg-white rounded-[24px] p-4 border border-[#DBEAFE] shadow-sm space-y-2.5">
-              <div class="flex justify-between items-center"><h2 class="text-[15px] font-extrabold text-[#111827]">오늘 할 일</h2><span class="text-[11px] text-[#475569]">${checkedCount}/3 체크 완료</span></div>
-              <div class="grid grid-cols-2 gap-2">
-                <button type="button" id="home-quick-workout" class="tap-scale p-3 rounded-2xl bg-[#EFF6FF] text-left"><p class="text-[13px] font-extrabold text-[#1D4ED8]">🏋️ 운동 기록</p><p class="text-[11px] text-[#475569] mt-1">${wr.done}/${wr.total} 종목 · 세트 체크</p></button>
-                <button type="button" id="home-quick-diet" class="tap-scale p-3 rounded-2xl bg-[#F0FDFA] text-left"><p class="text-[13px] font-extrabold text-[#0F766E]">🥗 식단 기록</p><p class="text-[11px] text-[#475569] mt-1">${ds.loggedCount}/4 끼니 · 사진 등록</p></button>
-              </div>
-              <div class="pt-2 space-y-2.5 border-t border-[#DBEAFE]">
-              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">운동</span><div class="grid grid-cols-2 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="workout" data-val="done" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.workout === 'done' ? 'bg-[#1D4ED8] text-white' : 'text-[#6B7280]'}">했어요</button><button type="button" data-grp="workout" data-val="rest" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.workout === 'rest' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">회복</button></div></div>
-              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">식단</span><div class="grid grid-cols-2 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="diet" data-val="done" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.diet === 'done' ? 'bg-[#0F766E] text-white' : 'text-[#6B7280]'}">지켰어요</button><button type="button" data-grp="diet" data-val="partial" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.diet === 'partial' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">조절 중</button></div></div>
-              <div class="flex items-center justify-between gap-3"><span class="text-[13px] font-semibold text-[#4B5563] w-12 shrink-0">컨디션</span><div class="grid grid-cols-3 gap-1 flex-1 p-1 rounded-xl bg-[#F4F6F9]"><button type="button" data-grp="mood" data-val="good" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'good' ? 'bg-[#1D4ED8] text-white' : 'text-[#6B7280]'}">좋음</button><button type="button" data-grp="mood" data-val="normal" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'normal' ? 'bg-[#0F172A] text-white' : 'text-[#6B7280]'}">보통</button><button type="button" data-grp="mood" data-val="tired" class="chk-btn py-1.5 rounded-lg text-[12px] font-bold ${chk.mood === 'tired' ? 'bg-[#0F766E] text-white' : 'text-[#6B7280]'}">피곤</button></div></div>
-              </div>
-            </section>
+
 
             ${!prioritizeHomework && showMission ? missionCard : ''}
             <!-- Magazine always visible on member home -->
@@ -6633,8 +6621,6 @@
         });
       }
 
-      document.getElementById('home-quick-workout')?.addEventListener('click', () => {state.memberTab='lesson';state.lessonView='personal';renderAll();});
-      document.getElementById('home-quick-diet')?.addEventListener('click', () => {state.memberTab='diet';renderAll();});
       const goL = document.getElementById('go-lesson');
       if (goL) goL.addEventListener('click', () => { state.memberTab = 'lesson'; state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; renderAll(); });
       const goL2 = document.getElementById('go-lesson-2');

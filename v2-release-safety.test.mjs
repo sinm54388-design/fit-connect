@@ -1607,7 +1607,8 @@ test('past PT diary is a visible compact shortcut below workout note; todays PT 
   const past=run('renderMemberView()');
   assert.match(past,/id="home-pt-diary" data-diary-date="2026-12-07" class="tap-scale/);
   assert.ok(past.indexOf('오늘 운동노트</h1>') < past.indexOf('id="home-pt-diary"'));
-  assert.ok(past.indexOf('id="home-pt-diary"') < past.indexOf('id="home-quick-workout"'));
+  assert.ok(past.indexOf('id="home-pt-diary"') < past.indexOf('id="home-magazine-list"'));
+  assert.doesNotMatch(past,/오늘 할 일|home-quick-workout|home-quick-diet/);
   assert.match(past,/background:#0D756C/);
   assert.match(past,/최근 PT 일지[\s\S]*3개 종목[\s\S]*다시 보기/);
   run("state.record.routines=[{id:'hw',name:'개인운동',routineType:'homework',sets:3}];");
@@ -1619,7 +1620,8 @@ test('past PT diary is a visible compact shortcut below workout note; todays PT 
   run("state.record.routines.push({id:'pt',name:'스쿼트',routineType:'pt',sets:3});");
   const today=run('renderMemberView()');
   assert.match(today,/id="home-pt-diary"[^>]+class="card-teal/);
-  assert.ok(today.indexOf('id="home-pt-diary"') < today.indexOf('id="home-quick-workout"'));
+  assert.ok(today.indexOf('id="home-pt-diary"') < today.indexOf('id="home-magazine-list"'));
+  assert.doesNotMatch(today,/오늘 할 일|home-quick-workout|home-quick-diet/);
   assert.equal((today.match(/id="home-pt-diary"/g)||[]).length,1);
 });
 

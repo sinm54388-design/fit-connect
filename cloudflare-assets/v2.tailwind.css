@@ -41,3 +41,31 @@
 #cd-app-detail .cd-reply-secondary button{width:100%;min-height:44px}
 #cd-app-detail .cd-save-bar{position:sticky;bottom:0;z-index:3;background:white;padding:10px;border:1px solid #dce4ed;border-radius:16px;display:grid;grid-template-columns:1fr;gap:6px;box-shadow:0 -4px 20px #192f5014}
 #cd-app-detail .cd-save-bar button{width:100%;min-height:44px}
+
+/* Full-height coach workspace; all other dialogs retain their original layout. */
+#modal-backdrop.coach-fullscreen{padding:0;align-items:stretch;background:#edeae3;backdrop-filter:none}
+#modal-backdrop.coach-fullscreen #modal-panel{height:100%;max-height:100%;max-width:680px;border-radius:0;padding:0 18px;box-shadow:none;background:#f8f6f1;animation:none;overscroll-behavior:contain}
+#modal-backdrop.coach-fullscreen #modal-panel>div:first-child{position:sticky;top:0;z-index:5;background:#f8f6f1;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:10px}
+#modal-backdrop.coach-fullscreen #modal-title{font-size:16px;letter-spacing:-.035em}
+#modal-backdrop.coach-fullscreen #modal-close{min-width:44px;min-height:44px;background:#eae6dd;color:#192f50}
+#cd-app-detail{color:#172b46}
+#cd-app-detail .cd-member-nav{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#59677a}
+#cd-app-detail .cd-member-nav button{min-height:44px;padding:0 14px;background:#e7e9ec;border-radius:12px;color:#192f50}
+#cd-app-detail .cd-member-nav button:disabled{opacity:.4}
+#cd-app-detail .cd-hero{border-radius:20px;box-shadow:none;padding:18px}
+#cd-app-detail .cd-hero h2{font-size:22px;letter-spacing:-.035em}
+#cd-app-detail .cd-kpis strong{font-size:19px}
+#cd-app-detail .cd-tabs{position:sticky;top:66px;z-index:4;background:#e7e9ec}
+#cd-app-detail .cd-tabs button[aria-pressed=true]{box-shadow:none}
+#cd-app-detail .cd-review-summary{background:#fff;border-radius:16px;padding:14px;color:#192f50;font-size:13px}
+#cd-app-detail .cd-review-summary>div{display:flex;gap:8px;margin-top:8px}
+#cd-app-detail .cd-review-summary button{flex:1;min-height:44px;background:#eef0f3;border-radius:10px;font-weight:700}
+#cd-app-detail .cd-save-bar{grid-template-columns:1fr 1.25fr;border:0;border-radius:0;padding:12px 0 max(12px,env(safe-area-inset-bottom));background:#f8f6f1;box-shadow:0 -8px 16px #f8f6f1;gap:8px}
+#cd-app-detail #cd-save-status{grid-column:1/-1;font-size:12px;color:#526379;font-weight:600}
+#cd-app-detail #cd-save-all{background:#192f50;box-shadow:none}
+#cd-app-detail #cd-save-next{background:#e5ebf2;color:#192f50;border:0}
+#cd-app-detail #cd-diet-section{background:#e6f0eb}
+#cd-app-detail [data-meal-photo-view] img{height:180px;object-fit:cover}
+#cd-app-detail [data-meal-state]{display:inline-block;padding:5px 9px;border-radius:8px;background:#e6f0eb}
+#cd-app-detail button:focus-visible{outline:2px solid #436789;outline-offset:2px}
+@media(max-width:360px){#modal-backdrop.coach-fullscreen #modal-panel{padding-inline:10px}#cd-app-detail .cd-kpis strong{font-size:15px}}

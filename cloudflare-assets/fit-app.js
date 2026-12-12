@@ -5260,29 +5260,6 @@
     }
 
     // --- Member View ---
-    function renderCompactWaterBar(ds) {
-      const waterPct = Math.min(100, Math.round((ds.water / 2000) * 100));
-      return `
-        <section class="bg-white rounded-[22px] p-4 shadow-[0_4px_20px_rgba(15,23,42,0.04)] space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-[14px] font-bold text-[#111827]">💧 수분</span>
-              <span class="text-[12px] font-extrabold text-[#1D4ED8] tabular-nums">${(ds.water / 1000).toFixed(2)}L / 2.0L</span>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <button type="button" id="btn-water-minus" class="tap-scale px-2 py-1 rounded-lg bg-[#F4F6F9] text-[#4B5563] text-[11px] font-bold">-250</button>
-              <button type="button" data-wml="250" class="w-add-btn tap-scale px-2.5 py-1 rounded-lg bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-extrabold">+250</button>
-              <button type="button" data-wml="500" class="w-add-btn tap-scale px-2.5 py-1 rounded-lg card-blue text-white text-[11px] font-extrabold">+500</button>
-              <button type="button" data-wml="1000" class="w-add-btn tap-scale px-2.5 py-1 rounded-lg card-teal text-white text-[11px] font-extrabold">+1L</button>
-            </div>
-          </div>
-          <div class="w-full h-1.5 rounded-full bg-[#EFF6FF] overflow-hidden">
-            <div class="h-full card-teal transition-all duration-300" style="width:${waterPct}%"></div>
-          </div>
-        </section>
-      `;
-    }
-
     function renderWaterWidget(ds) {
       const cups = Math.min(8, Math.floor(ds.water / 250));
       const waterPct = Math.min(100, Math.round((ds.water / 2000) * 100));
@@ -5573,34 +5550,7 @@
               <div id="home-magazine-list" class="space-y-2">${renderHomeMagazine()}</div>
             </section>
 
-            <!-- Compact 1-Line Water Bar -->
-            ${renderCompactWaterBar(ds)}
 
-            <details class="rounded-[22px] bg-white p-4 shadow-sm">
-              <summary class="cursor-pointer text-[12px] font-extrabold text-[#475569]">📊 상세 통계 · 운동 달성률 · 칼로리 보기</summary>
-              <div class="mt-3">
-            <!-- 2-Col Bento -->
-            <div class="grid grid-cols-2 gap-3">
-              <button type="button" id="go-lesson-2" class="card-blue tap-scale rounded-[22px] p-4 text-left text-white shadow-[0_8px_20px_rgba(37,99,235,0.20)] flex flex-col justify-between">
-                <div class="flex items-center justify-between w-full"><span class="text-[11px] font-bold text-white/80">운동 달성률</span>${miniRing(wr.pct)}</div>
-                <div class="mt-2"><p class="text-[26px] font-extrabold tabular-nums leading-none">${wr.pct}%</p><p class="text-[11px] font-semibold text-white/85 mt-1.5">${wr.done}/${wr.total} 종목 완료 ›</p></div>
-              </button>
-              <button type="button" id="go-diet" class="card-teal tap-scale rounded-[22px] p-4 text-left text-white shadow-[0_8px_20px_rgba(15,118,110,0.20)] flex flex-col justify-between">
-                <div class="flex items-center justify-between w-full"><span class="text-[11px] font-bold text-white/80">오늘 칼로리</span><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/20">${ds.pct}%</span></div>
-                <div class="mt-2">
-                  <p class="text-[26px] font-extrabold tabular-nums leading-none">${ds.kcal.toLocaleString()}</p>
-                  <div class="w-full h-1.5 rounded-full bg-white/20 mt-2.5 overflow-hidden flex gap-0.5">
-                    <div class="h-full bg-white rounded-l-full" style="width:${ds.carbPct}%"></div>
-                    <div class="h-full bg-[#FDE68A]" style="width:${ds.protPct}%"></div>
-                    <div class="h-full bg-[#99F6E4] rounded-r-full" style="width:${ds.fatPct}%"></div>
-                  </div>
-                  <p class="text-[10px] font-semibold text-white/85 mt-1.5">수분 ${(ds.water / 1000).toFixed(1)}L ›</p>
-                </div>
-              </button>
-            </div>
-
-              </div>
-            </details>
 
 
 
@@ -6623,10 +6573,6 @@
 
       const goL = document.getElementById('go-lesson');
       if (goL) goL.addEventListener('click', () => { state.memberTab = 'lesson'; state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; renderAll(); });
-      const goL2 = document.getElementById('go-lesson-2');
-      if (goL2) goL2.addEventListener('click', () => { state.memberTab = 'lesson'; state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; renderAll(); });
-      const goD = document.getElementById('go-diet');
-      if (goD) goD.addEventListener('click', () => { state.memberTab = 'diet'; renderAll(); });
 
       // Coach events
       document.getElementById('coach-refresh-overview')?.addEventListener('click', refreshCoachOverview);

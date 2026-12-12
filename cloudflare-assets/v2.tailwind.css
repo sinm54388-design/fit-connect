@@ -18,3 +18,26 @@
 #home-weight-quick .weight-measure-guide svg{width:14px;height:14px;flex:none;margin-top:1px;color:#d9e6f5}
 
 #home-weight-quick>div:first-child p,#home-weight-quick [data-weight-status],#home-weight-quick [data-weight-content]>p{color:#c4d4e8}
+
+/* Coach detail: keep editors mounted so tab changes never discard pending edits. */
+#cd-app-detail [data-cd-panel][hidden]{display:none!important}
+#cd-app-detail .cd-hero{background:#192f50;color:white;border-radius:22px;padding:16px;box-shadow:0 6px 18px #162d4b24}
+#cd-app-detail .cd-hero-top{display:flex;align-items:center;gap:12px}
+#cd-app-detail .cd-avatar{width:44px;height:44px;border-radius:15px;background:#41638a;display:grid;place-items:center;font-size:25px;font-weight:700;flex:none}
+#cd-app-detail .cd-eyebrow{font-size:10px;letter-spacing:.08em;color:#c4d4e8;font-weight:700}
+#cd-app-detail .cd-hero h2{font-size:19px;font-weight:800;overflow-wrap:anywhere}
+#cd-app-detail .cd-subtitle{font-size:11px;color:#c4d4e8}
+#cd-app-detail .cd-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:14px}
+#cd-app-detail .cd-kpis>div{background:#2c4669;border-radius:12px;padding:9px;min-width:0}
+#cd-app-detail .cd-kpis span{display:block;color:#d2deee;font-size:11px}
+#cd-app-detail .cd-kpis strong{display:block;color:white;font-size:15px;font-weight:800;overflow-wrap:anywhere}
+#cd-app-detail .cd-hero-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:12px;color:#e0eafb}
+#cd-app-detail .cd-hero-foot button{font-weight:700;padding:8px 0}
+#cd-app-detail .cd-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:#e8edf5;border-radius:14px}
+#cd-app-detail .cd-tabs button{min-height:44px;border-radius:11px;color:#475569;font-size:13px;font-weight:700}
+#cd-app-detail .cd-tabs button[aria-pressed=true]{background:#192f50;color:white;box-shadow:0 2px 6px #192f5024}
+#cd-app-detail .cd-reply-box{padding:14px;background:#fff;border:1px solid #dce4ed;border-radius:18px}
+#cd-app-detail textarea{font-size:16px}
+#cd-app-detail .cd-reply-secondary button{width:100%;min-height:44px}
+#cd-app-detail .cd-save-bar{position:sticky;bottom:0;z-index:3;background:white;padding:10px;border:1px solid #dce4ed;border-radius:16px;display:grid;grid-template-columns:1fr;gap:6px;box-shadow:0 -4px 20px #192f5014}
+#cd-app-detail .cd-save-bar button{width:100%;min-height:44px}

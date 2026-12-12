@@ -191,7 +191,7 @@ async function handleR2Media(request,env) {
   }
 }
 
-const MEMBER_ACTIONS=['read','workoutHistory','memberInsights','videoPlaybackUrl','directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','dailyCheckin','dietSave','dietPhotoDelete','columnList','assessmentList'];
+const MEMBER_ACTIONS=['read','workoutHistory','memberInsights','weightList','weightCreate','weightUpdate','weightDelete','videoPlaybackUrl','directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','dailyCheckin','dietSave','dietPhotoDelete','columnList','assessmentList'];
 const b64url={
   encode:bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
   decode:text=>{
@@ -669,6 +669,7 @@ async function handleRecords(request,env) {
     return json({status:'error',code:'invalid_json'},400);
   if(JSON.stringify(input).length>(input.action==='dietSave'?1400000:131072))return json({status:'error',code:'too_large'},413);
   let action=input?.action;
+  const weightAction=['weightList','weightCreate','weightUpdate','weightDelete'].includes(action);
   let includeMemberSession=false;
   let legacyDaily;
   let nativeAccount;
@@ -683,7 +684,7 @@ async function handleRecords(request,env) {
       await validCoachCookie(request,env))
     input.password=env.TRAINER_PASSWORD;
   const directVideo=['directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','directVideoDelete'].includes(action);
-  if(!['read','verify','trainerOverview','trainerVideoQueue','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave','coachMealCheck'].includes(action)&&!directVideo)
+  if(!['read','verify','trainerOverview','trainerVideoQueue','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave','coachMealCheck'].includes(action)&&!directVideo&&!weightAction)
     return json({status:'error',code:'read_only'},405);
   const member=String(input.member||'').trim();
   // Older magazine clients omitted the date. Use today in Korea for legacy link verification.
@@ -691,7 +692,7 @@ async function handleRecords(request,env) {
     ?new Date(Date.now()+9*3600000).toISOString().slice(0,10):input.date;
   const sessionSecret=String(env.MEMBER_SESSION_SECRET||'');
   // Member path: either exchange a member link for a session, or use a session.
-  if((action==='read'||action==='workoutHistory'||action==='dailyCheckin'||action==='videoPlaybackUrl'||directVideo||action==='columnList'||action==='assessmentList'||action==='memberInsights'||action==='dietSave'||action==='dietPhotoDelete')&&input.password===undefined&&input.session===undefined){
+  if((weightAction||action==='read'||action==='workoutHistory'||action==='dailyCheckin'||action==='videoPlaybackUrl'||directVideo||action==='columnList'||action==='assessmentList'||action==='memberInsights'||action==='dietSave'||action==='dietPhotoDelete')&&input.password===undefined&&input.session===undefined){
     if(!member||member.length>100||typeof input.token!=='string'||!input.token||input.token.length>200||!validDay(date))return json({status:'denied'},403);
     try {
       const {found}=await workerMemberAccess(env,member);
@@ -756,7 +757,7 @@ async function handleRecords(request,env) {
       return json({status:'success'},200,cookie?{'Set-Cookie':cookie}:{});
     }
   }
-  const needsMember=directVideo||action==='coachPtWeek'||action==='assessmentList'||action==='assessmentSave'||action==='read'||action==='workoutHistory'||action==='memberInsights'||action==='videoPlaybackUrl'||action==='dailyCheckin'||action==='dietSave'||action==='dietPhotoDelete'||action==='coachFeedbackSave'||action==='coachMealFeedbackSave'||action==='coachMealCheck';
+  const needsMember=weightAction||directVideo||action==='coachPtWeek'||action==='assessmentList'||action==='assessmentSave'||action==='read'||action==='workoutHistory'||action==='memberInsights'||action==='videoPlaybackUrl'||action==='dailyCheckin'||action==='dietSave'||action==='dietPhotoDelete'||action==='coachFeedbackSave'||action==='coachMealFeedbackSave'||action==='coachMealCheck';
   if(!validDay(date)||(needsMember&&(!member||member.length>100)))
     return json({status:'error',code:'invalid_query'},400);
   const month=input.month===undefined||input.month===''?date.slice(0,7):input.month;
@@ -1063,6 +1064,37 @@ async function handleRecords(request,env) {
         return [day,{ptScheduled,ptTime:ptScheduled?String(row?.pt_time||'').trim():''}];
       }));
       return json({status:'success',schedules});
+    }
+    if(weightAction){
+      if(!managed?.id)return json({status:'denied',code:'member_not_found'},403);
+      const coach=input.password!==undefined;
+      if(coach&&action!=='weightList')return json({status:'denied',code:'read_only'},403);
+      const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+      const table='/rest/v1/fit_weight_records';
+      const scope='member_id=eq.'+encodeURIComponent(managed.id);
+      const columns='id,recorded_on,weight_kg,version';
+      if(action==='weightList'){
+        const days=input.days===1?1:input.days===7?7:30;
+        const rows=await supaGet(table+'?select='+columns+'&'+scope+'&recorded_on=gte.'+shiftDay(date,1-days)+'&recorded_on=lte.'+date+'&order=recorded_on.asc&limit=30','weight_list');
+        return json({status:'success',records:rows});
+      }
+      if(action!=='weightDelete'&&(!validDay(input.recorded_on)||input.recorded_on>today||
+        typeof input.weight_kg!=='number'||!Number.isFinite(input.weight_kg)||input.weight_kg<=0||
+        input.weight_kg>99999.9||Math.abs(input.weight_kg*10-Math.round(input.weight_kg*10))>1e-7))
+        return json({status:'error',code:'invalid_weight'},400);
+      if(action!=='weightCreate'&&(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(input.id||''))||
+        !Number.isSafeInteger(input.version)||input.version<1))return json({status:'error',code:'invalid_record'},400);
+      const filter=action==='weightCreate'?'':('&'+scope+'&id=eq.'+encodeURIComponent(input.id)+'&version=eq.'+input.version);
+      const payload=action==='weightCreate'?{member_id:managed.id,recorded_on:input.recorded_on,weight_kg:input.weight_kg}:
+        action==='weightUpdate'?{recorded_on:input.recorded_on,weight_kg:input.weight_kg,version:input.version+1,updated_at:new Date().toISOString()}:undefined;
+      const reply=await fetch(base+table+'?select='+columns+filter,{method:action==='weightCreate'?'POST':action==='weightUpdate'?'PATCH':'DELETE',
+        headers:{apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),'Content-Type':'application/json',Prefer:'return=representation'},
+        body:payload===undefined?undefined:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
+      if(reply.status===409)return json({status:'error',code:'weight_conflict'},409);
+      if(!reply.ok)return json({status:'error',code:'weight_write_failed'},502);
+      const rows=await reply.json();
+      if(!Array.isArray(rows)||rows.length!==1)return json({status:'error',code:'weight_conflict'},409);
+      return json({status:'success',record:rows[0]});
     }
     const memberId=managed?.id??await ensureMember(base,key,member,supaGet);
     if(memberId===null)return json({status:'denied',code:'member_not_found'},403);
@@ -1541,7 +1573,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '71946a202da020e4'],
+  ['/fit-app.js', 'f086889221ab4061'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

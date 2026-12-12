@@ -216,6 +216,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           <button type="button" id="cd-open-report" class="tap-scale py-3 rounded-xl bg-white border border-[#DBEAFE] text-[#1D4ED8] text-[12px] font-extrabold">4주 변화 리포트 ›</button>
         </div>
 
+        <section class="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white p-3"><div><p class="text-xs font-bold">해당 날짜 체중</p><p id="cd-weight-value" role="status" class="text-sm font-extrabold">불러오는 중…</p></div><button type="button" id="cd-open-weight" class="py-2 px-3 rounded-xl border border-gray-200 text-sm font-bold">기록 보기 ›</button></section>
         <!-- Today's Diet & Photos -->
         <div id="cd-diet-section" class="p-3.5 rounded-2xl bg-[#F0FDFA] space-y-2">
           <div class="flex items-center justify-between">
@@ -567,6 +568,8 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       });
     });
     document.getElementById('cd-open-assessment')?.addEventListener('click',()=>fitOpenCoachAssessment(memberName));
+    void fitHydrateDiaryWeight(document.getElementById('cd-weight-value'),memberName,detailDate,true);
+    document.getElementById('cd-open-weight')?.addEventListener('click',()=>fitOpenWeight(memberName,true,detailDate));
     document.getElementById('cd-open-report')?.addEventListener('click',()=>fitAssessmentReport(memberName,true));
     document.getElementById('cd-jump-reply')?.addEventListener('click', () => {
       document.getElementById('cd-reply-msg')?.scrollIntoView({ behavior: 'smooth', block: 'center' });

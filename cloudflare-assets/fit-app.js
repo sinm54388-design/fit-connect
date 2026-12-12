@@ -2783,7 +2783,9 @@
       savePatchLive({ diet: { water: state.record.diet.water } });
     }
 
-    function openModal(title, htmlContent) {
+    function openModal(title, htmlContent, fullScreen = false) {
+      document.getElementById("modal-backdrop").classList.toggle("coach-fullscreen", fullScreen);
+      document.getElementById("modal-panel").scrollTop = 0;
       document.getElementById('modal-title').textContent = title;
       document.getElementById('modal-body').innerHTML = htmlContent;
       const b = document.getElementById('modal-backdrop');
@@ -2803,7 +2805,7 @@
       stopTempoPacer();
       const b = document.getElementById('modal-backdrop');
       b.classList.add('hidden');
-      b.classList.remove('flex');
+      b.classList.remove('flex', 'coach-fullscreen');
       const memberLink = document.getElementById('member-link-copy-value');
       if (memberLink) memberLink.value = '';
       document.getElementById('modal-body')?.querySelectorAll('video').forEach(video => video.pause());
@@ -4684,7 +4686,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261212-coach-ui-1').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261212-coach-ui-2').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -4695,7 +4697,7 @@
     async function openCoachDetailSheet(memberName, detailDate = state.selectedDate, queue = '') {
       const title = `${memberName} 회원님 · 상세 & 바로 답글`;
       if(coachReturnScroll===null)coachReturnScroll=window.scrollY;
-      openModal(title, '<div id="cd-loading" class="h-48 rounded-2xl skeleton"></div>');
+      openModal(title, '<div id="cd-loading" class="h-48 rounded-2xl skeleton"></div>', true);
       const loading = document.getElementById('cd-loading');
       const isCurrent = () => loading?.isConnected && document.getElementById('modal-backdrop').classList.contains('flex');
       try {
@@ -4704,7 +4706,7 @@
         ]);
         if (isCurrent()) renderCoachDetailSheet(memberName, detailDate, {...data, queue});
       } catch {
-        if (isCurrent()) openModal(title, '<p class="text-sm text-[#475569]">회원 상세를 불러오지 못했어요. 닫은 뒤 다시 열어 주세요.</p>');
+        if (isCurrent()) openModal(title, '<p class="text-sm text-[#475569]">회원 상세를 불러오지 못했어요. 닫은 뒤 다시 열어 주세요.</p>', true);
       }
     }
 

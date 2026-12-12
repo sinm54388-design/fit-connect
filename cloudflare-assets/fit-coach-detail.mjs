@@ -56,6 +56,8 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   let videoPage = 0;
   let detailDateInput;
   let detailTab = queue==='diet'?'diet':queue==='workout'?'reply':queue==='exercise'?'workout':'overview';
+  const members=(state.trainerOverview||[]).map(m=>m.name);
+  const memberIndex=members.indexOf(memberName);
   const tabs=[['overview','회원 상세'],['workout','운동'],['diet','식단'],['reply','답글']];
 
   function renderPtScheduleEditor() {
@@ -164,8 +166,9 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   function renderDetailBody() {
     openModal(`${memberName} 회원님 · 상세 & 바로 답글`, `
       <div id="cd-app-detail" class="space-y-3">
+        <div class="cd-member-nav"><button type="button" id="cd-prev-member" ${memberIndex<=0?'disabled':''} aria-label="이전 회원">‹ 이전</button><span>${memberIndex>=0?memberIndex+1:0} / ${members.length} 회원</span><button type="button" id="cd-next-member" ${memberIndex<0||memberIndex>=members.length-1?'disabled':''} aria-label="다음 회원">다음 ›</button></div>
         <header class="cd-hero">
-          <div class="cd-hero-top"><div class="cd-avatar" aria-hidden="true">⌾</div><div><p class="cd-eyebrow">MEMBER OVERVIEW</p><h2>${escapeHtml(memberName)} 회원님</h2><p class="cd-subtitle">${escapeHtml(detailDate)} · 선택 날짜 기록</p></div></div>
+          <div class="cd-hero-top"><div class="cd-avatar" aria-hidden="true">${escapeHtml(memberName.slice(0,1))}</div><div><h2>${escapeHtml(memberName)} 회원님</h2><p class="cd-subtitle">${escapeHtml(detailDate)} · 선택 날짜 기록</p></div></div>
           <div class="cd-kpis"><div><span>해당 날짜 체중</span><strong id="cd-weight-value" role="status">불러오는 중…</strong></div><div><span>개인운동</span><strong>${routines.filter(r=>r.routineType==='homework'&&homeworkProgress(r).complete).length}/${routines.filter(r=>r.routineType==='homework').length}</strong></div><div><span>식단 기록</span><strong>${mealList.length}/4</strong></div></div>
           <div class="cd-hero-foot"><span id="cd-pending-count">식단 확인 대기 ${mealList.filter(m=>!reviewed(m.key)).length}건</span><button type="button" id="cd-open-weight">체중 내역 ›</button></div>
         </header>
@@ -256,14 +259,14 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
             <div class="flex items-center gap-1">
               <button type="button" id="cd-copy-routines-btn" class="tap-scale px-2 py-1 rounded-full bg-[#F4F6F9] text-[#4B5563] text-[11px] font-bold">루틴 복사</button>
               <button type="button" id="cd-paste-routines-btn" class="hidden tap-scale px-2 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] text-[11px] font-extrabold">붙여넣기</button>
-              <button type="button" id="cd-load-prev-btn" class="tap-scale px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-extrabold">📋 직전 불러오기</button>
+              <button type="button" id="cd-load-prev-btn" class="tap-scale px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-extrabold">직전 불러오기</button>
             </div>
           </div>
           ${(() => {
             const homework = routines.filter(r => r.routineType === 'homework');
             if (!homework.length) return '';
             const done = homework.filter(r => homeworkProgress(r).complete).length;
-            return `<div class="rounded-xl bg-white border border-gray-200 p-3 space-y-1"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-[#475569]">회원 개인 숙제 진행률</span><span class="text-xs font-extrabold text-[#0F766E]">${done}/${homework.length} 종목 완료</span></div><progress class="w-full h-2 accent-teal-700" value="${done}" max="${homework.length}" aria-label="개인 숙제 완료 종목"></progress></div>`;
+            return `<div class="rounded-xl bg-white border border-gray-200 p-3 space-y-1"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-[#475569]">회원 개인운동 진행률</span><span class="text-xs font-extrabold text-[#0F766E]">${done}/${homework.length} 종목 완료</span></div><progress class="w-full h-2 accent-teal-700" value="${done}" max="${homework.length}" aria-label="개인운동 완료 종목"></progress></div>`;
           })()}
           ${routines.length ? routines.map((r, i) => {
             const prev = prevMap[r.name];
@@ -280,7 +283,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
                 <div class="flex items-center justify-between gap-2">
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <button type="button" data-ti="${i}" class="cd-type-btn tap-scale text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isHw ? 'bg-[#F0FDFA] text-[#0F766E]' : 'bg-[#EFF6FF] text-[#1D4ED8]'}">${isHw ? '개인 숙제' : 'PT 수업'}</button>
+                      <button type="button" data-ti="${i}" class="cd-type-btn tap-scale text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isHw ? 'bg-[#F0FDFA] text-[#0F766E]' : 'bg-[#EFF6FF] text-[#1D4ED8]'}">${isHw ? '개인운동' : 'PT 수업'}</button>
                       <p class="text-[13px] font-bold text-[#111827] truncate">${escapeHtml(r.name)}</p>
                       ${diff !== null && diff !== 0 ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-white text-[#1D4ED8]">${diff > 0 ? '+' + diff : diff}kg</span>` : ''}
                     </div>
@@ -332,7 +335,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
             <div class="flex gap-1.5">
               <select id="cd-new-type" class="text-[11px] font-bold px-2 py-2 rounded-xl bg-white text-[#1D4ED8]">
                 <option value="pt">PT 수업</option>
-                <option value="homework">개인 숙제</option>
+                <option value="homework">개인운동</option>
               </select>
               <input id="cd-new-name" placeholder="새 종목명 (예: 랫풀다운)" class="flex-1 text-[12px] px-3 py-2 rounded-xl bg-white focus:outline-none" />
             </div>
@@ -354,10 +357,11 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         </section>
 
         <!-- Sticky Reply Box -->
+        <section data-cd-panel="reply" ${detailTab!=='reply'?'hidden':''} class="cd-review-summary"><strong>답글 전 확인</strong><div><button type="button" data-cd-jump="workout">운동 ${routines.length}종목 ›</button><button type="button" data-cd-jump="diet">식단 ${mealList.length}끼 ›</button></div></section>
         <section data-cd-panel="reply" ${detailTab!=='reply'?'hidden':''} class="cd-reply-box space-y-3">
           <div class="flex items-center justify-between gap-1.5">
             <span class="text-[12px] font-extrabold text-[#111827]">회원 맞춤 피드백</span>
-            <button type="button" id="cd-voice-btn" class="tap-scale px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-bold">🎙 음성 입력</button>
+            <button type="button" id="cd-voice-btn" class="tap-scale px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-bold">음성 입력</button>
           </div>
           <textarea id="cd-reply-msg" rows="3" aria-label="회원 맞춤 피드백" placeholder="회원님께 전할 피드백을 직접 적어 주세요" class="w-full text-[14px] p-3 rounded-2xl bg-[#F4F6F9] focus:outline-none">${escapeHtml(replyMsg)}</textarea>
           <details id="cd-reply-suggestions" class="rounded-xl bg-[#F8FAFC] px-3 py-2">
@@ -366,7 +370,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           </details>
           <div class="cd-reply-secondary">
             <button type="button" id="cd-broadcast-all" class="tap-scale py-3.5 rounded-2xl bg-[#F0FDFA] text-[#0F766E] text-[12px] font-extrabold">
-              📢 전체 회원 통일
+              전체 회원 동일 답글
             </button>
           </div>
         </section>
@@ -376,7 +380,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
             <div id="cd-video-page" class="space-y-2 px-3 pb-3"></div>
           </details>
         ` : ''}
-        <div class="cd-save-bar">
+        <div class="cd-save-bar"><p id="cd-save-status" role="status">서버 저장 전 · 입력 내용은 이 탭에 임시 보관</p>
             <button type="button" id="cd-save-all" class="tap-scale py-3.5 rounded-2xl hero-navy text-white text-[12px] font-extrabold shadow-lg">
               이 회원만 저장하기
             </button>
@@ -387,7 +391,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
 
 
       </div>
-    `);
+    `, true);
 
     document.getElementById('cd-diet-next')?.addEventListener('click',()=>{
       if(mealList.some(m=>!reviewed(m.key)||document.querySelector('[data-meal-reply="'+m.key+'"]')?.value.trim()!==(mealFeedback[m.key]||''))){showToast('각 끼니 피드백을 먼저 저장해 주세요');return;}
@@ -398,9 +402,21 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     const setDetailTab=key=>{detailTab=key;panelRoot?.querySelectorAll('[data-cd-panel]').forEach(el=>{el.hidden=el.dataset.cdPanel!==key;});panelRoot?.querySelectorAll('[data-cd-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.cdTab===key)));};
     panelRoot?.querySelectorAll('[data-cd-tab]').forEach(el=>el.addEventListener('click',()=>setDetailTab(el.dataset.cdTab)));
 
+    panelRoot?.querySelectorAll('[data-cd-jump]').forEach(el=>el.onclick=()=>setDetailTab(el.dataset.cdJump));
+    const currentQueue=()=>detailTab==='reply'?'workout':detailTab==='diet'?'diet':detailTab==='workout'?'exercise':'';
+    const moveMember=offset=>{
+      const next=members[memberIndex+offset];
+      if(!next)return;
+      if(uploadsInProgress||ptScheduleSaving||document.getElementById('cd-save-all').disabled){showToast('저장 또는 업로드가 끝난 뒤 이동해 주세요.');return;}
+      const dirty=JSON.stringify(routines)!==initialRoutines||document.getElementById('cd-reply-msg').value!==initialReply||document.getElementById('cd-diet-msg').value!==initialDiet||mealList.some(m=>document.querySelector('[data-meal-reply="'+m.key+'"]')?.value.trim()!==(mealFeedback[m.key]||''))||changedPtDays().length||pendingNewVideoId||['cd-new-name','cd-new-note','cd-new-video','cd-new-weight'].some(id=>document.getElementById(id)?.value.trim());
+      if(dirty&&!window.confirm('저장하지 않은 변경이 있어요. 답글 등 기본 입력은 이 탭에 임시 보관되지만, 편집 중인 일지는 저장되지 않습니다. 이동할까요?'))return;
+      openCoachDetailSheet(next,detailDate,currentQueue());
+    };
+    document.getElementById('cd-prev-member').onclick=()=>moveMember(-1);
+    document.getElementById('cd-next-member').onclick=()=>moveMember(1);
     const draftRoot=document.getElementById('cd-record-week').parentElement;
     let oldDraft=null;try{oldDraft=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
-    const captureDraft=()=>{try{sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(draftFields.map(id=>[id,document.getElementById(id)?.value||'']))))}catch{}};
+    const captureDraft=()=>{const status=document.getElementById('cd-save-status');try{sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(draftFields.map(id=>[id,document.getElementById(id)?.value||'']))));if(status)status.textContent='이 탭에 임시 보관됨 · 서버 저장 필요';}catch{if(status)status.textContent='임시 보관 실패 · 서버 저장 필요';}};
     draftRoot.addEventListener('input',e=>{if(draftFields.includes(e.target.id))captureDraft();});
     if(oldDraft&&draftFields.some(id=>typeof oldDraft[id]==='string'&&oldDraft[id]!==document.getElementById(id)?.value)){
       const restore=document.createElement('button');restore.type='button';restore.className='w-full rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800';restore.textContent='이전 작성 중이던 입력 내용 불러오기';
@@ -1150,12 +1166,15 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         }
       };
 
+      const saveStatus = document.getElementById('cd-save-status');
+      if(saveStatus)saveStatus.textContent='서버 저장 중…';
       const saveBtn = document.getElementById('cd-save-all');
       const nextBtn = document.getElementById('cd-save-next');
       if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '저장 중...'; }
       if (nextBtn) { nextBtn.disabled = true; nextBtn.textContent = '저장 중...'; }
       const ok = await savePatchLive(patch, memberName, detailDate, baselineRoutineIds);
       if (!ok) {
+        if(saveStatus)saveStatus.textContent='저장 실패 · 다시 시도해 주세요';
         if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '이 회원만 저장하기'; }
         if (nextBtn) { nextBtn.disabled = false; nextBtn.textContent = '저장하고 다음 대기 회원 보기 →'; }
         return;
@@ -1172,6 +1191,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         if (savedFeedback?.status !== 'success')
           throw new Error(savedFeedback?.code || '피드백 서버 저장 실패');
       } catch (err) {
+        if(saveStatus)saveStatus.textContent='피드백 저장 확인 실패 · 다시 시도해 주세요';
         // The Apps Script write may already have succeeded. Keep the
         // editor open for retry instead of displaying false success.
         if (saveBtn) {
@@ -1183,6 +1203,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         return;
       }
 
+      if(saveStatus)saveStatus.textContent='서버 저장 완료';
       try{sessionStorage.removeItem(draftKey)}catch{}
       const ovTarget = state.trainerOverview.find(x => x.name === memberName);
       if (ovTarget && detailDate === state.selectedDate) {

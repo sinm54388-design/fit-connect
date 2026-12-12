@@ -1622,3 +1622,35 @@ test('past PT diary is a visible compact shortcut below workout note; todays PT 
   assert.ok(today.indexOf('id="home-pt-diary"') < today.indexOf('id="home-quick-workout"'));
   assert.equal((today.match(/id="home-pt-diary"/g)||[]).length,1);
 });
+
+test('weight records use authenticated member scope, reject coach writes and stale versions', async () => {
+  const token='weight-fixture';
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),v=>v.toString(16).padStart(2,'0')).join('');
+  const account={id:'fixture-member',is_archived:false,worker_link_sha256:digest,worker_link_generation:null,worker_link_expires_at:null};
+  const id='00000000-0000-4000-8000-000000000001';let row=null,writes=0;
+  const db=async(url,opts)=>{
+    const u=new URL(url);
+    if(u.pathname.endsWith('/fit_members'))return Response.json(u.searchParams.get('name')==='eq.QA'?[account]:[]);
+    assert.ok(u.pathname.endsWith('/fit_weight_records'));
+    if(opts.method==='POST'){writes++;const body=JSON.parse(opts.body);assert.equal(body.member_id,account.id);if(row)return Response.json({}, {status:409});row={...body,id,version:1};return Response.json([row]);}
+    assert.equal(u.searchParams.get('member_id'),'eq.'+account.id);
+    if(opts.method==='PATCH'||opts.method==='DELETE'){writes++;if(!row||u.searchParams.get('id')!=='eq.'+id||u.searchParams.get('version')!=='eq.'+row.version)return Response.json([]);if(opts.method==='DELETE'){const old=row;row=null;return Response.json([old]);}row={...row,...JSON.parse(opts.body)};return Response.json([row]);}
+    return Response.json(row?[row]:[]);
+  };
+  const mod=new vm.SourceTextModule(workerSource,{context:vm.createContext({fetch:db,URL,Response,Request,Headers,TextEncoder,TextDecoder,AbortSignal,performance,crypto,btoa,atob})});await mod.link(()=>{});await mod.evaluate();
+  const env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture',MEMBER_SESSION_SECRET:'fixture-member-link-secret-for-testing-only',TRAINER_PASSWORD:'coach-fixture'};
+  const send=(action,extra={})=>mod.namespace.default.fetch(new Request('https://fixture.test/api/records',{method:'POST',headers:{Origin:'https://fixture.test','Content-Type':'application/json'},body:JSON.stringify({action,member:'QA',date,...extra})}),env);
+  const auth=await send('memberSession',{token});assert.equal(auth.status,200);const {session}=await auth.json();
+  const create={session,recorded_on:date,weight_kg:78.4,member_id:'other'};
+  assert.equal((await send('weightCreate',create)).status,200);
+  assert.equal((await send('weightCreate',create)).status,409);
+  assert.equal((await send('weightCreate',{...create,weight_kg:-1})).status,400);
+  assert.equal((await send('weightList',{session,member:'Other'})).status,403);
+  assert.equal((await send('weightCreate',{password:'coach-fixture',recorded_on:date,weight_kg:78})).status,403);
+  assert.equal((await send('weightList',{password:'coach-fixture'})).status,200);
+  assert.equal((await send('weightUpdate',{...create,id,version:1,weight_kg:78.6})).status,200);
+  assert.equal((await send('weightDelete',{session,id,version:1})).status,409);
+  assert.equal((await send('weightDelete',{session,id,version:2})).status,200);
+  assert.equal((await send('weightList',{session})).headers.get('cache-control'),'no-store');
+  assert.equal(writes,5);
+});

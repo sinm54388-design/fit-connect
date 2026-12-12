@@ -216,6 +216,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           <button type="button" id="cd-open-report" class="tap-scale py-3 rounded-xl bg-white border border-[#DBEAFE] text-[#1D4ED8] text-[12px] font-extrabold">4주 변화 리포트 ›</button>
         </div>
 
+        <button type="button" id="cd-open-weight" class="w-full py-3 rounded-xl border border-gray-200 bg-white text-sm font-bold">체중 기록 보기 ›</button>
         <!-- Today's Diet & Photos -->
         <div id="cd-diet-section" class="p-3.5 rounded-2xl bg-[#F0FDFA] space-y-2">
           <div class="flex items-center justify-between">
@@ -567,6 +568,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       });
     });
     document.getElementById('cd-open-assessment')?.addEventListener('click',()=>fitOpenCoachAssessment(memberName));
+    document.getElementById('cd-open-weight')?.addEventListener('click',()=>fitOpenWeight(memberName,true,detailDate));
     document.getElementById('cd-open-report')?.addEventListener('click',()=>fitAssessmentReport(memberName,true));
     document.getElementById('cd-jump-reply')?.addEventListener('click', () => {
       document.getElementById('cd-reply-msg')?.scrollIntoView({ behavior: 'smooth', block: 'center' });

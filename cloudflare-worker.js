@@ -1573,7 +1573,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', 'bc1deb27b443bdef'],
+  ['/fit-app.js', '0751b7d83b0aed36'],
   ['/v2.tailwind.css', 'ca07d4104d842fb6']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

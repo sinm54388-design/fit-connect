@@ -1661,3 +1661,17 @@ test('weight records use authenticated member scope, reject coach writes and sta
   assert.equal((await send('weightList',{session})).headers.get('cache-control'),'no-store');
   assert.equal(writes,5);
 });
+
+test('member home omits duplicate water and statistics; diet retains water controls', () => {
+  const run=app(async()=>Response.json({}));
+  run("state.memberTab='report'; state.loading=false; state.record.diet.water=750;");
+  const home=run('renderMemberView()');
+  assert.doesNotMatch(home,/오늘 할 일|상세 통계 · 운동 달성률|id="btn-water-minus"/);
+  assert.match(home,/id="home-magazine-list"/);
+  run("state.memberTab='diet';");
+  const diet=run('renderMemberView()');
+  assert.match(diet,/오늘 수분 채우기/);
+  assert.match(diet,/0.75L/);
+  assert.match(diet,/id="btn-water-minus"/);
+  assert.match(diet,/data-wml="250"/);
+});

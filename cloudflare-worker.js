@@ -1074,7 +1074,7 @@ async function handleRecords(request,env) {
       const scope='member_id=eq.'+encodeURIComponent(managed.id);
       const columns='id,recorded_on,weight_kg,version';
       if(action==='weightList'){
-        const days=input.days===7?7:30;
+        const days=input.days===1?1:input.days===7?7:30;
         const rows=await supaGet(table+'?select='+columns+'&'+scope+'&recorded_on=gte.'+shiftDay(date,1-days)+'&recorded_on=lte.'+date+'&order=recorded_on.asc&limit=30','weight_list');
         return json({status:'success',records:rows});
       }
@@ -1573,7 +1573,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '729fb5effbf120cf'],
+  ['/fit-app.js', 'f086889221ab4061'],
   ['/v2.tailwind.css', 'ef18236f726be936']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

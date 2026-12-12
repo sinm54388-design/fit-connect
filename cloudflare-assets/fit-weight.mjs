@@ -1,4 +1,4 @@
-export async function renderWeightPanel(root,request,anchor,coach=false){
+export async function renderWeightPanel(root,request,anchor,coach=false,onChange){
   let days=30, rows=[], edit=null, busy=false, sequence=0;
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(label,fn)=>{const b=el('button',label,'rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold');b.type='button';b.onclick=fn;return b;};
@@ -31,7 +31,7 @@ export async function renderWeightPanel(root,request,anchor,coach=false){
       if(!coach){line.append(button('수정',()=>{edit=r;date.value=r.recorded_on;kg.value=r.weight_kg;save.textContent='수정 저장';kg.focus();}),button('삭제',async()=>{if(confirm(r.recorded_on+' 체중 기록을 삭제할까요?'))await mutate('weightDelete',{id:r.id,version:r.version});}));}list.append(line);
     }
   }
-  async function mutate(action,payload){if(busy)return;setBusy(true);status.textContent='저장 중…';try{const r=await request(action,payload);if(r.status!=='success'){status.textContent='저장하지 못했어요. 중복 또는 변경된 기록인지 새로고침 후 확인해 주세요.';return;}edit=null;kg.value='';date.value=anchor;save.textContent='체중 기록하기';await load();}catch{status.textContent='응답을 확인하지 못했어요. 새로고침 후 기록을 확인해 주세요.';}finally{setBusy(false);}}
+  async function mutate(action,payload){if(busy)return;setBusy(true);status.textContent='저장 중…';try{const r=await request(action,payload);if(r.status!=='success'){status.textContent='저장하지 못했어요. 중복 또는 변경된 기록인지 새로고침 후 확인해 주세요.';return;}edit=null;kg.value='';date.value=anchor;save.textContent='체중 기록하기';await load();onChange?.();}catch{status.textContent='응답을 확인하지 못했어요. 새로고침 후 기록을 확인해 주세요.';}finally{setBusy(false);}}
   form.onsubmit=e=>{e.preventDefault();const value=Number(kg.value);if(!date.value||!kg.value||!Number.isFinite(value)||value<=0)return;mutate(edit?'weightUpdate':'weightCreate',{recorded_on:date.value,weight_kg:value,...(edit?{id:edit.id,version:edit.version}:{})});};
   await load();
 }

@@ -4683,7 +4683,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261212-weight-1').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261212-weight-2').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -5105,14 +5105,24 @@
     };
     const FIT_LEVEL_DESC='1 관찰 필요: 과제 수행이 반복적으로 흔들림 · 2 진행 중: 코치의 지시로 조절 가능 · 3 안정적: 지시 없이 같은 조건에서 반복 가능';
     function fitAssessmentAuth(coach){return coach?{password:state.trainerPassword}:state.session?{session:state.session}:{token:state.token};}
-    async function fitOpenWeight(member,coach=false,anchor=new Date(Date.now()+9*3600000).toISOString().slice(0,10)){
+    async function fitHydrateDiaryWeight(root,member,date,coach=false){
+      if(!root||!state.isLive||state.dayReadError||(!coach&&state.loading))return;
+      try{
+        const result=await postRecords({action:'weightList',member,date,days:1,...fitAssessmentAuth(coach)});
+        if(!root.isConnected)return;
+        if(result.status!=='success')throw Error();
+        const record=result.records?.find(r=>r.recorded_on===date);
+        root.textContent=record&&Number.isFinite(Number(record.weight_kg))?Number(record.weight_kg).toFixed(1)+' kg':'기록 없음';
+      }catch{if(root.isConnected)root.textContent='조회 실패 · 다시 열어 주세요';}
+    }
+    async function fitOpenWeight(member,coach=false,anchor=getTodayKST(),onChange){
       if(!state.isLive){showToast('운영 링크에서만 기록할 수 있어요');return;}
       const auth=fitAssessmentAuth(coach);
       openModal(coach?member+' · 체중 기록':'체중 기록','<div id="fit-weight-panel" class="space-y-3">불러오는 중…</div>');
       const root=document.getElementById('fit-weight-panel');
       try{
-        const {renderWeightPanel}=await import('/fit-weight.mjs?v=20261212-1');
-        if(root?.isConnected)await renderWeightPanel(root,(action,payload)=>postRecords({action,member,date:anchor,...auth,...payload}),anchor,coach);
+        const {renderWeightPanel}=await import('/fit-weight.mjs?v=20261212-2');
+        if(root?.isConnected)await renderWeightPanel(root,(action,payload)=>postRecords({action,member,date:anchor,...auth,...payload}),anchor,coach,onChange);
       }catch{if(root?.isConnected)root.textContent='불러오지 못했어요. 다시 열어 주세요.';}
     }
     async function fitAssessmentReport(member,coach){
@@ -5644,6 +5654,10 @@
               <p id="cardio-status" role="status" class="text-[12px] text-[#475569]">${Number.isInteger(chk.cardioMinutes) ? '저장된 기록: '+chk.cardioMinutes+'분' : '아직 기록하지 않았어요.'}</p>
             </section>
 
+            <section class="rounded-[22px] bg-white p-4 flex items-center justify-between gap-3">
+              <div><h3 class="text-[14px] font-bold">해당 날짜 체중</h3><p id="lesson-weight-value" class="text-[15px] font-extrabold mt-1" role="status">불러오는 중…</p></div>
+              <button type="button" id="lesson-weight-open" class="rounded-xl hero-navy px-3 py-2.5 text-white font-bold text-[12px]">체중 기록 ›</button>
+            </section>
             <!-- Lesson Sub-Tabs: Today Routine vs Saved Exercise/Video Archive -->
             <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white shadow-sm">
               <button type="button" data-lview="today" class="lview-btn tap-scale py-2 rounded-xl text-[12px] font-extrabold transition ${state.lessonView === 'today' ? 'hero-navy text-white shadow-sm' : 'text-[#6B7280]'}">오늘 루틴 (${wr.total})</button>
@@ -6150,6 +6164,13 @@
         renderAll();
         void loadMemberDateData(state.selectedDate);
       });
+      const diaryWeight=document.getElementById('lesson-weight-value');
+      if(diaryWeight&&state.appMode==='member'&&!state.dayReadError){
+        const member=state.memberName,date=state.selectedDate;
+        const refresh=()=>fitHydrateDiaryWeight(diaryWeight,member,date);
+        void refresh();
+        document.getElementById('lesson-weight-open')?.addEventListener('click',()=>fitOpenWeight(member,false,date,refresh));
+      }
       document.getElementById('fit-open-weight')?.addEventListener('click',()=>fitOpenWeight(state.memberName));
       document.getElementById('fit-open-report')?.addEventListener('click',()=>fitAssessmentReport(state.memberName,false));
       const vBtn = document.getElementById('btn-verify');

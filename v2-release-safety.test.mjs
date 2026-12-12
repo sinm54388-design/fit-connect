@@ -1635,7 +1635,9 @@ test('weight records use authenticated member scope, reject coach writes and sta
     if(opts.method==='POST'){writes++;const body=JSON.parse(opts.body);assert.equal(body.member_id,account.id);if(row)return Response.json({}, {status:409});row={...body,id,version:1};return Response.json([row]);}
     assert.equal(u.searchParams.get('member_id'),'eq.'+account.id);
     if(opts.method==='PATCH'||opts.method==='DELETE'){writes++;if(!row||u.searchParams.get('id')!=='eq.'+id||u.searchParams.get('version')!=='eq.'+row.version)return Response.json([]);if(opts.method==='DELETE'){const old=row;row=null;return Response.json([old]);}row={...row,...JSON.parse(opts.body)};return Response.json([row]);}
-    return Response.json(row?[row]:[]);
+    const from=u.searchParams.get('recorded_on');
+    const to=u.searchParams.getAll('recorded_on').at(-1);
+    return Response.json(row&&(!from||row.recorded_on>=from.slice(4))&&(!to||row.recorded_on<=to.slice(4))?[row]:[]);
   };
   const mod=new vm.SourceTextModule(workerSource,{context:vm.createContext({fetch:db,URL,Response,Request,Headers,TextEncoder,TextDecoder,AbortSignal,performance,crypto,btoa,atob})});await mod.link(()=>{});await mod.evaluate();
   const env={SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture',MEMBER_SESSION_SECRET:'fixture-member-link-secret-for-testing-only',TRAINER_PASSWORD:'coach-fixture'};
@@ -1643,6 +1645,9 @@ test('weight records use authenticated member scope, reject coach writes and sta
   const auth=await send('memberSession',{token});assert.equal(auth.status,200);const {session}=await auth.json();
   const create={session,recorded_on:date,weight_kg:78.4,member_id:'other'};
   assert.equal((await send('weightCreate',create)).status,200);
+  assert.equal((await (await send('weightList',{session,days:1})).json()).records.length,1);
+  assert.equal((await (await send('weightList',{session,days:1,date:'2026-11-20'})).json()).records.length,0);
+  assert.equal((await (await send('weightList',{password:'coach-fixture',days:1})).json()).records.length,1);
   assert.equal((await send('weightCreate',create)).status,409);
   assert.equal((await send('weightCreate',{...create,weight_kg:-1})).status,400);
   assert.equal((await send('weightList',{session,member:'Other'})).status,403);

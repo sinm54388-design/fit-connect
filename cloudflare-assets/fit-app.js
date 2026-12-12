@@ -835,7 +835,7 @@
       dayReadError: null,
       appMode: 'member', // 'member' | 'coach'
       memberTab: 'report', // 'report' | 'lesson' | 'diet' | 'body' | 'feedback'
-      lessonView: 'today', // 'today' | 'library'
+      lessonView: 'today', // auto | pt | personal | library
       lessonSearch: '',
       exerciseLibrary: {},
       lessonLibraryLimit: 15,
@@ -3997,7 +3997,7 @@
             <input id="ar-reps" type="number" min="1" value="12" placeholder="횟수" class="w-full text-sm px-3 py-2.5 rounded-2xl bg-[#F4F6F9]" />
           </div>
           <input id="ar-note" placeholder="메모 (선택)" class="w-full text-sm px-4 py-3 rounded-2xl bg-[#F4F6F9]" />
-          <button type="submit" class="w-full py-3.5 rounded-2xl hero-navy text-white text-sm font-bold">수업일지에 추가</button>
+          <button type="submit" class="w-full py-3.5 rounded-2xl hero-navy text-white text-sm font-bold">개인운동에 추가</button>
         </form>
       `);
       document.getElementById('add-routine-form').addEventListener('submit', e => {
@@ -4016,6 +4016,7 @@
           completedSets: Array(sets).fill(true)
         });
         closeModal();
+        state.lessonView='personal';
         triggerConfetti();
         enqueueWorkoutSave();
         renderAll();
@@ -5066,7 +5067,7 @@
         nav.className = 'fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200/70 grid grid-cols-5 px-2 pt-2 pb-3';
         const tabs = [
           { id: 'report', label: '홈', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
-          { id: 'lesson', label: '수업일지', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
+          { id: 'lesson', label: '운동일지', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
           { id: 'diet', label: '식단', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
           { id: 'body', label: '성장', icon: 'M13 7h8m0 0v8m0-8l-8 8-4-4-6 6' },
           { id: 'feedback', label: '메모', icon: 'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z' }
@@ -5075,7 +5076,7 @@
           const act = state.memberTab === t.id;
           return `<button type="button" data-tab="${t.id}" class="m-nav-btn tap-scale flex flex-col items-center justify-center py-0.5 ${act ? 'text-[#1D4ED8]' : 'text-[#9CA3AF]'}"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="${act ? '2.3' : '1.7'}" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${t.icon}"/></svg><span class="text-[10px] mt-1 ${act ? 'font-bold' : 'font-medium'}">${t.label}${t.id === "feedback" && unread ? " •" : ""}</span></button>`;
         }).join('');
-        nav.querySelectorAll('.m-nav-btn').forEach(b => b.addEventListener('click', () => { state.memberTab = b.dataset.tab; if(state.memberTab === 'feedback') markFeedbackSeen(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+        nav.querySelectorAll('.m-nav-btn').forEach(b => b.addEventListener('click', () => { state.memberTab = b.dataset.tab; if(state.memberTab==='lesson'&&state.lessonView==='today')state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; if(state.memberTab === 'feedback') markFeedbackSeen(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
       } else {
         nav.className = 'fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200/70 grid grid-cols-2 px-6 pt-2 pb-3';
         const tabs = [
@@ -5121,7 +5122,7 @@
       openModal(coach?member+' · 체중 기록':'체중 기록','<div id="fit-weight-panel" class="space-y-3">불러오는 중…</div>');
       const root=document.getElementById('fit-weight-panel');
       try{
-        const {renderWeightPanel}=await import('/fit-weight.mjs?v=20261212-2');
+        const {renderWeightPanel}=await import('/fit-weight.mjs?v=20261212-3');
         if(root?.isConnected)await renderWeightPanel(root,(action,payload)=>postRecords({action,member,date:anchor,...auth,...payload}),anchor,coach,onChange);
       }catch{if(root?.isConnected)root.textContent='불러오지 못했어요. 다시 열어 주세요.';}
     }
@@ -5520,7 +5521,7 @@
               <div class="mt-4 p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <span class="text-[11px] font-bold text-white/90">FROM 명진 트레이너</span>
-                  <button type="button" id="go-lesson" class="text-[11px] font-bold text-[#60A5FA]">수업일지 ›</button>
+                  <button type="button" id="go-lesson" class="text-[11px] font-bold text-[#60A5FA]">운동일지 ›</button>
                 </div>
                 ${coachNote || !workoutPoint.homeNote ? `<p class="text-[13px] text-white/95 leading-relaxed">${escapeHtml(coachNote || '수업일지에서 운동 기록을 확인해 보세요.')}</p>` : ''}
                 ${workoutPoint.homeNote ? `
@@ -5544,6 +5545,15 @@
             </section>
 
             ${!showFullPtDiary ? compactPtDiary : ''}
+            ${state.isLive&&!state.dayReadError&&!state.loading?`<section id="home-weight-quick" class="rounded-[24px] bg-white border border-[#DFE7E1] p-4 shadow-sm space-y-3">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-[#E8F0EB] text-[#27594A] flex items-center justify-center shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 10a5 5 0 0 1 10 0M12 10l2-3"/></svg></div>
+                <div class="flex-1 min-w-0"><h2 class="text-[15px] font-extrabold text-[#172D28]">오늘의 체중</h2><p class="text-[11px] font-medium text-[#64748B]">${getTodayKST().slice(5).replace('-','월 ')}일 · kg</p></div>
+                <span data-weight-badge class="rounded-full bg-[#E8F0EB] px-2.5 py-1 text-[10px] font-extrabold text-[#27594A]">체중</span>
+              </div>
+              <div data-weight-content class="min-h-[48px]"><p class="text-[12px] text-[#64748B]">불러오는 중…</p></div>
+              <div class="flex items-center justify-between gap-2"><p data-weight-status role="status" class="text-[11px] text-[#64748B] min-w-0"> </p><button type="button" data-weight-history class="shrink-0 text-[12px] font-extrabold text-[#27594A]">내 기록 ›</button></div>
+            </section>`:''}
 
             <section class="bg-white rounded-[24px] p-4 border border-[#DBEAFE] shadow-sm space-y-2.5">
               <div class="flex justify-between items-center"><h2 class="text-[15px] font-extrabold text-[#111827]">오늘 할 일</h2><span class="text-[11px] text-[#475569]">${checkedCount}/3 체크 완료</span></div>
@@ -5611,6 +5621,8 @@
         const rs = state.record.routines || [];
         const hasPersonalWorkout = rs.some(r => r.routineType === 'homework');
         const hasPtRecord = rs.some(r => r.routineType !== 'homework');
+        const lessonRows=rs.map((r,i)=>({r,i})).filter(({r})=>state.lessonView==='pt'?r.routineType!=='homework':state.lessonView==='personal'?r.routineType==='homework':true);
+        const lessonDone=lessonRows.filter(({r})=>isRoutineDone(r)).length;
         const normKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, '');
         const libItems = Object.values(state.exerciseLibrary || {})
           .filter(it => normKey(it.name).includes(normKey(state.lessonSearch)))
@@ -5619,7 +5631,7 @@
           <div class="space-y-3.5 animate-in">
             <div class="hero-navy rounded-[24px] p-5 text-white">
               <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="text-[12px] font-bold text-[#60A5FA]">${state.selectedDate} 수업일지</span>
+                <span class="text-[12px] font-bold text-[#60A5FA]">${state.selectedDate} 운동일지</span>
                 <div class="flex gap-1.5">
                   <button type="button" id="btn-open-timer-lesson" class="tap-scale px-2.5 py-1 rounded-full bg-white/15 text-[#5EEAD4] text-[11px] font-extrabold"><span id="rest-timer-badge">${state.timer.remaining > 0 ? '⏱ ' + formatMMSS(state.timer.remaining) : '⏱ 타이머 설정'}</span></button>
                   <button type="button" id="btn-open-plate-lesson" class="tap-scale px-2.5 py-1 rounded-full bg-white/10 text-white text-[11px] font-bold">🏋️ 원판 계산</button>
@@ -5658,10 +5670,11 @@
               <div><h3 class="text-[14px] font-bold">해당 날짜 체중</h3><p id="lesson-weight-value" class="text-[15px] font-extrabold mt-1" role="status">불러오는 중…</p></div>
               <button type="button" id="lesson-weight-open" class="rounded-xl hero-navy px-3 py-2.5 text-white font-bold text-[12px]">체중 기록 ›</button>
             </section>
-            <!-- Lesson Sub-Tabs: Today Routine vs Saved Exercise/Video Archive -->
-            <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white shadow-sm">
-              <button type="button" data-lview="today" class="lview-btn tap-scale py-2 rounded-xl text-[12px] font-extrabold transition ${state.lessonView === 'today' ? 'hero-navy text-white shadow-sm' : 'text-[#6B7280]'}">오늘 루틴 (${wr.total})</button>
-              <button type="button" data-lview="library" class="lview-btn tap-scale py-2 rounded-xl text-[12px] font-extrabold transition ${state.lessonView === 'library' ? 'hero-navy text-white shadow-sm' : 'text-[#6B7280]'}">내 종목 (${Object.keys(state.exerciseLibrary || {}).length})</button>
+            <!-- Exercise diary: PT lessons, personal routines and exercise archive -->
+            <div class="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white shadow-sm">
+              <button type="button" data-lview="pt" class="lview-btn tap-scale py-2.5 rounded-xl text-[12px] font-extrabold transition ${state.lessonView === 'pt' ? 'hero-navy text-white shadow-sm' : 'text-[#6B7280]'}">PT 수업 (${rs.filter(r=>r.routineType!=='homework').length})</button>
+              <button type="button" data-lview="personal" class="lview-btn tap-scale py-2.5 rounded-xl text-[12px] font-extrabold transition ${state.lessonView === 'personal' ? 'hero-navy text-white shadow-sm' : 'text-[#6B7280]'}">개인운동 (${rs.filter(r=>r.routineType==='homework').length})</button>
+              <button type="button" data-lview="library" class="lview-btn tap-scale py-2.5 rounded-xl text-[12px] font-extrabold transition ${state.lessonView === 'library' ? 'hero-navy text-white shadow-sm' : 'text-[#6B7280]'}">내 종목 (${Object.keys(state.exerciseLibrary || {}).length})</button>
             </div>
 
             ${state.lessonView === 'library' ? `
@@ -5686,16 +5699,16 @@
             ` : `
               <div class="bg-white rounded-[24px] p-5 space-y-2.5">
                 <div class="flex items-center justify-between mb-1">
-                  <h3 class="text-[15px] font-bold text-[#111827]">오늘 운동 종목 (${wr.done}/${wr.total})</h3>
+                  <h3 class="text-[15px] font-bold text-[#111827]">${state.lessonView==="pt"?"PT 수업 종목":state.lessonView==="personal"?"개인운동 종목":"오늘 운동 종목"} (${state.lessonView==="today"?wr.done:lessonDone}/${state.lessonView==="today"?wr.total:lessonRows.length})</h3>
                   <button type="button" id="btn-add-routine" class="tap-scale text-[12px] font-bold px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8]">+ 개인운동 추가</button>
                 </div>
-                ${hasPersonalWorkout ? `
+                ${state.lessonView!=="pt"&&hasPersonalWorkout ? `
                 <div class="flex items-center justify-between gap-2 mb-1">
                   <span id="workout-save-status" class="text-[11px] font-semibold text-[#475569]">세트를 누르면 자동 저장돼요</span>
                   <button type="button" id="workout-save-retry" class="hidden px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 text-[11px] font-bold">↻ 저장 재시도</button>
                 </div>
                 ` : ''}
-                ${rs.length ? rs.map((r, i) => {
+                ${lessonRows.length ? lessonRows.map(({r,i}) => {
                   const isHw = r.routineType === 'homework';
                   const done = isRoutineDone(r);
                   const libMatch = state.exerciseLibrary?.[normKey(r.name)];
@@ -5721,7 +5734,7 @@
                       ` : '<span class="shrink-0 px-2.5 py-1.5 rounded-xl bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-bold">수업 완료</span>'}
                     </div>
                   `;
-                }).join('') : `<div class="py-8 text-center text-[13px] text-[#6B7280]">등록된 루틴이 아직 없어요. 상단 '+ 개인운동 추가'로 직접 기록해 보세요!</div>`}
+                }).join('') : `<div class="py-8 text-center text-[13px] text-[#6B7280]">${state.lessonView==='pt'?'이 날짜의 PT 수업 기록이 없어요.':"등록된 루틴이 아직 없어요. 상단 + 개인운동 추가로 직접 기록해 보세요!"}</div>`}
               </div>
             `}
 
@@ -6123,6 +6136,7 @@
         renderBottomNav();
         const main = document.getElementById('main-content');
         if (!main) throw new Error('main-content missing');
+        const previousHomeWeight=main.querySelector?.('#home-weight-quick');
         if (state.appMode === 'member' && !state.loading && state.dayReadError) {
           const { denied, cached, linkExpired } = state.dayReadError;
           main.innerHTML = `
@@ -6137,6 +6151,8 @@
           `;
         } else {
           main.innerHTML = state.appMode === 'member' ? renderMemberView() : renderCoachView();
+          const freshHomeWeight=main.querySelector?.('#home-weight-quick');
+          if(freshHomeWeight&&previousHomeWeight?.dataset?.scope===JSON.stringify([state.memberName,getTodayKST()]))freshHomeWeight.replaceWith(previousHomeWeight);
         }
         updateFabUI();
         updateFloatingTimerUI();
@@ -6164,6 +6180,17 @@
         renderAll();
         void loadMemberDateData(state.selectedDate);
       });
+      const quickWeight=document.getElementById('home-weight-quick');
+      if(quickWeight?.dataset&&!quickWeight.dataset.scope&&state.appMode==='member'&&state.isLive&&!state.loading&&!state.dayReadError){
+        const member=state.memberName,today=getTodayKST();
+        quickWeight.dataset.scope=JSON.stringify([member,today]);
+        import('/fit-weight.mjs?v=20261212-3').then(({renderQuickWeight})=>{
+          if(!quickWeight.isConnected)return;
+          const request=(action,payload)=>postRecords({action,member,date:today,...fitAssessmentAuth(false),...payload});
+          const refresh=()=>{if(quickWeight.isConnected)void renderQuickWeight(quickWeight,request,today,()=>fitOpenWeight(member,false,today,refresh));};
+          refresh();
+        }).catch(()=>{if(quickWeight.isConnected)quickWeight.querySelector('[data-weight-status]').textContent='기록을 불러오지 못했어요.';});
+      }
       const diaryWeight=document.getElementById('lesson-weight-value');
       if(diaryWeight&&state.appMode==='member'&&!state.dayReadError){
         const member=state.memberName,date=state.selectedDate;
@@ -6273,7 +6300,7 @@
             if (state.memberName !== member || state.selectedDate !== date || state.appMode !== 'member') return;
           }
           state.memberTab = 'lesson';
-          state.lessonView = 'today';
+          state.lessonView = id==='home-pt-diary'||id==='home-pt-schedule'?'pt':'personal';
           if (diaryDate && diaryDate !== state.selectedDate) {
             const picker = document.getElementById('m-date-picker');
             if (picker) { picker.value = diaryDate; picker.dispatchEvent(new Event('change')); }
@@ -6603,12 +6630,12 @@
         });
       }
 
-      document.getElementById('home-quick-workout')?.addEventListener('click', () => {state.memberTab='lesson';state.lessonView='today';renderAll();});
+      document.getElementById('home-quick-workout')?.addEventListener('click', () => {state.memberTab='lesson';state.lessonView='personal';renderAll();});
       document.getElementById('home-quick-diet')?.addEventListener('click', () => {state.memberTab='diet';renderAll();});
       const goL = document.getElementById('go-lesson');
-      if (goL) goL.addEventListener('click', () => { state.memberTab = 'lesson'; renderAll(); });
+      if (goL) goL.addEventListener('click', () => { state.memberTab = 'lesson'; state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; renderAll(); });
       const goL2 = document.getElementById('go-lesson-2');
-      if (goL2) goL2.addEventListener('click', () => { state.memberTab = 'lesson'; renderAll(); });
+      if (goL2) goL2.addEventListener('click', () => { state.memberTab = 'lesson'; state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; renderAll(); });
       const goD = document.getElementById('go-diet');
       if (goD) goD.addEventListener('click', () => { state.memberTab = 'diet'; renderAll(); });
 

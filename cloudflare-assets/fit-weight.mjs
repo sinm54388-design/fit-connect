@@ -35,3 +35,48 @@ export async function renderWeightPanel(root,request,anchor,coach=false,onChange
   form.onsubmit=e=>{e.preventDefault();const value=Number(kg.value);if(!date.value||!kg.value||!Number.isFinite(value)||value<=0)return;mutate(edit?'weightUpdate':'weightCreate',{recorded_on:date.value,weight_kg:value,...(edit?{id:edit.id,version:edit.version}:{})});};
   await load();
 }
+
+// Home quick entry keeps all measurements in the same private records API.
+export async function renderQuickWeight(root,request,today,openHistory){
+  const err=root.querySelector('[data-weight-status]'), content=root.querySelector('[data-weight-content]');
+  const history=root.querySelector('[data-weight-history]'), badge=root.querySelector('[data-weight-badge]');
+  let todayRow=null, busy=false, editing=false;
+  if(!err||!content||!badge||!history)return;
+  history.onclick=openHistory;
+  const draw=()=>{
+    if(!root.isConnected)return;
+    badge.textContent=todayRow?'기록 완료':'선택 기록';
+    if(todayRow&&!editing){
+      content.innerHTML='<div class="flex items-center justify-between gap-3"><div class="flex items-baseline gap-1"><strong class="text-[26px] font-extrabold tracking-tight tabular-nums" data-weight-value></strong><span class="text-[12px] font-semibold text-[#64748B]">kg</span></div><button type="button" data-weight-edit class="rounded-xl bg-white border border-[#CBD5E1] px-4 py-3 text-[13px] font-bold text-[#334155]">수정</button></div>';
+      content.querySelector('[data-weight-value]').textContent=Number(todayRow.weight_kg).toFixed(1);
+      content.querySelector('[data-weight-edit]').onclick=()=>{editing=true;draw();content.querySelector('input')?.focus();};
+      return;
+    }
+    content.innerHTML='<form class="flex items-center gap-2"><label class="flex flex-1 min-w-0 items-center gap-2 rounded-xl bg-[#F4F6F4] border border-[#E0E7E2] px-3 py-2"><input aria-label="오늘 체중 (kg)" inputmode="decimal" type="number" min="0.1" max="99999.9" step="0.1" required placeholder="00.0" class="min-w-0 w-full bg-transparent text-[22px] font-extrabold tabular-nums outline-none text-[#172D28]"><span class="text-[12px] font-bold text-[#64748B]">kg</span></label><button type="submit" class="shrink-0 rounded-xl bg-[#173E35] px-5 py-3.5 text-[13px] font-extrabold text-white">저장</button></form>';
+    const form=content.querySelector('form'),input=form.querySelector('input'),save=form.querySelector('button');
+    if(todayRow)input.value=Number(todayRow.weight_kg).toFixed(1);
+    form.onsubmit=async e=>{
+      e.preventDefault();if(busy)return;
+      const value=Number(input.value);
+      if(!input.value||!Number.isFinite(value)||value<=0||Math.abs(value*10-Math.round(value*10))>1e-7){err.textContent='체중을 소수점 한 자리까지 입력해 주세요.';return;}
+      busy=true;input.disabled=save.disabled=true;save.textContent='저장 중';err.textContent='';
+      try{
+        const payload={recorded_on:today,weight_kg:value,...(todayRow?{id:todayRow.id,version:todayRow.version}:{})};
+        const res=await request(todayRow?'weightUpdate':'weightCreate',payload);
+        if(res.status!=='success'||!res.record)throw Error('저장 실패');
+        todayRow=res.record;editing=false;draw();err.textContent='오늘 체중이 저장됐어요.';
+      }catch{err.textContent='저장 여부를 확인하지 못했어요. 내 기록에서 확인해 주세요.';}
+      finally{busy=false;input.disabled=save.disabled=false;save.textContent='저장';}
+    };
+  };
+  try{
+    const result=await request('weightList',{days:30});
+    if(!root.isConnected)return;
+    if(result.status!=='success')throw Error();
+    const rows=Array.isArray(result.records)?result.records:[];
+    todayRow=rows.find(r=>r.recorded_on===today)||null;
+    const recent=rows.at(-1);
+    err.textContent=recent&&recent.recorded_on!==today?'최근 기록 · '+recent.recorded_on.slice(5).replace('-','.')+' · '+Number(recent.weight_kg).toFixed(1)+' kg':'원하는 날에만 편하게 기록하세요.';
+    draw();
+  }catch{err.textContent='기록을 불러오지 못했어요.';content.innerHTML='<button type="button" data-weight-retry class="text-[13px] font-bold text-[#173E35]">다시 불러오기 ↻</button>';content.querySelector('button').onclick=()=>renderQuickWeight(root,request,today,openHistory);}
+}

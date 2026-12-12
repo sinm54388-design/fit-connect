@@ -45,14 +45,14 @@ export async function renderQuickWeight(root,request,today,openHistory){
   history.onclick=openHistory;
   const draw=()=>{
     if(!root.isConnected)return;
-    badge.textContent=todayRow?'기록 완료':'선택 기록';
+    badge.textContent=todayRow?'기록 완료':'';badge.classList.toggle('hidden',!todayRow);
     if(todayRow&&!editing){
-      content.innerHTML='<div class="flex items-center justify-between gap-3"><div class="flex items-baseline gap-1"><strong class="text-[26px] font-extrabold tracking-tight tabular-nums" data-weight-value></strong><span class="text-[12px] font-semibold text-[#64748B]">kg</span></div><button type="button" data-weight-edit class="rounded-xl bg-white border border-[#CBD5E1] px-4 py-3 text-[13px] font-bold text-[#334155]">수정</button></div>';
+      content.innerHTML='<div class="flex items-center justify-between gap-3 rounded-2xl bg-[#F5F5F0] px-4 py-3"><div class="min-w-0"><p class="text-[11px] font-medium text-[#64748B]">오늘 기록</p><div class="flex items-baseline gap-1"><strong class="text-[32px] leading-tight font-extrabold tracking-tight tabular-nums text-[#192D48]" data-weight-value></strong><span class="text-[13px] font-semibold text-[#64748B]">kg</span></div></div><button type="button" data-weight-edit class="tap-scale shrink-0 rounded-xl bg-white border border-[#DCE2EA] px-5 min-h-[44px] text-[13px] font-bold text-[#192D48]">수정</button></div>';
       content.querySelector('[data-weight-value]').textContent=Number(todayRow.weight_kg).toFixed(1);
       content.querySelector('[data-weight-edit]').onclick=()=>{editing=true;draw();content.querySelector('input')?.focus();};
       return;
     }
-    content.innerHTML='<form class="flex items-center gap-2"><label class="flex flex-1 min-w-0 items-center gap-2 rounded-xl bg-[#F4F6F4] border border-[#E0E7E2] px-3 py-2"><input aria-label="오늘 체중 (kg)" inputmode="decimal" type="number" min="0.1" max="99999.9" step="0.1" required placeholder="00.0" class="min-w-0 w-full bg-transparent text-[22px] font-extrabold tabular-nums outline-none text-[#172D28]"><span class="text-[12px] font-bold text-[#64748B]">kg</span></label><button type="submit" class="shrink-0 rounded-xl bg-[#173E35] px-5 py-3.5 text-[13px] font-extrabold text-white">저장</button></form>';
+    content.innerHTML='<form class="flex items-center gap-3 rounded-2xl bg-[#F5F5F0] px-4 py-3"><label class="flex-1 min-w-0"><span class="block text-[11px] font-medium text-[#64748B]">현재 체중</span><span class="flex items-baseline gap-1"><input aria-label="오늘 체중 (kg)" inputmode="decimal" type="number" min="0.1" max="99999.9" step="0.1" required placeholder="00.0" class="min-w-0 w-full bg-transparent text-[32px] leading-tight font-extrabold tracking-tight tabular-nums outline-none text-[#192D48] placeholder:text-[#7086A3] focus-visible:ring-2 focus-visible:ring-[#7086A3] rounded-md"><span class="text-[13px] font-semibold text-[#64748B]">kg</span></span></label><button type="submit" class="tap-scale shrink-0 rounded-xl bg-[#192D48] px-4 min-h-[48px] text-[13px] font-extrabold text-white">기록하기</button></form>';
     const form=content.querySelector('form'),input=form.querySelector('input'),save=form.querySelector('button');
     if(todayRow)input.value=Number(todayRow.weight_kg).toFixed(1);
     form.onsubmit=async e=>{
@@ -65,8 +65,8 @@ export async function renderQuickWeight(root,request,today,openHistory){
         const res=await request(todayRow?'weightUpdate':'weightCreate',payload);
         if(res.status!=='success'||!res.record)throw Error('저장 실패');
         todayRow=res.record;editing=false;draw();err.textContent='오늘 체중이 저장됐어요.';
-      }catch{err.textContent='저장 여부를 확인하지 못했어요. 내 기록에서 확인해 주세요.';}
-      finally{busy=false;input.disabled=save.disabled=false;save.textContent='저장';}
+      }catch{err.textContent='저장 여부를 확인하지 못했어요. 기록 내역에서 확인해 주세요.';}
+      finally{busy=false;input.disabled=save.disabled=false;save.textContent='기록하기';}
     };
   };
   try{
@@ -76,7 +76,7 @@ export async function renderQuickWeight(root,request,today,openHistory){
     const rows=Array.isArray(result.records)?result.records:[];
     todayRow=rows.find(r=>r.recorded_on===today)||null;
     const recent=rows.at(-1);
-    err.textContent=recent&&recent.recorded_on!==today?'최근 기록 · '+recent.recorded_on.slice(5).replace('-','.')+' · '+Number(recent.weight_kg).toFixed(1)+' kg':'원하는 날에만 편하게 기록하세요.';
+    err.textContent=recent&&recent.recorded_on!==today?'최근 기록 · '+recent.recorded_on.slice(5).replace('-','.')+' · '+Number(recent.weight_kg).toFixed(1)+' kg':'';
     draw();
-  }catch{err.textContent='기록을 불러오지 못했어요.';content.innerHTML='<button type="button" data-weight-retry class="text-[13px] font-bold text-[#173E35]">다시 불러오기 ↻</button>';content.querySelector('button').onclick=()=>renderQuickWeight(root,request,today,openHistory);}
+  }catch{err.textContent='기록을 불러오지 못했어요.';content.innerHTML='<button type="button" data-weight-retry class="text-[13px] font-bold text-[#192D48]">다시 불러오기 ↻</button>';content.querySelector('button').onclick=()=>renderQuickWeight(root,request,today,openHistory);}
 }

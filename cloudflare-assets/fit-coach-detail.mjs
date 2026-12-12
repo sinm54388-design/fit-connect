@@ -55,6 +55,8 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   let videoManagerOpen = false;
   let videoPage = 0;
   let detailDateInput;
+  let detailTab = queue==='diet'?'diet':queue==='workout'?'reply':queue==='exercise'?'workout':'overview';
+  const tabs=[['overview','회원 상세'],['workout','운동'],['diet','식단'],['reply','답글']];
 
   function renderPtScheduleEditor() {
     return `
@@ -161,7 +163,13 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
 
   function renderDetailBody() {
     openModal(`${memberName} 회원님 · 상세 & 바로 답글`, `
-      <div class="space-y-4">
+      <div id="cd-app-detail" class="space-y-3">
+        <header class="cd-hero">
+          <div class="cd-hero-top"><div class="cd-avatar" aria-hidden="true">⌾</div><div><p class="cd-eyebrow">MEMBER OVERVIEW</p><h2>${escapeHtml(memberName)} 회원님</h2><p class="cd-subtitle">${escapeHtml(detailDate)} · 선택 날짜 기록</p></div></div>
+          <div class="cd-kpis"><div><span>해당 날짜 체중</span><strong id="cd-weight-value" role="status">불러오는 중…</strong></div><div><span>개인운동</span><strong>${routines.filter(r=>r.routineType==='homework'&&homeworkProgress(r).complete).length}/${routines.filter(r=>r.routineType==='homework').length}</strong></div><div><span>식단 기록</span><strong>${mealList.length}/4</strong></div></div>
+          <div class="cd-hero-foot"><span id="cd-pending-count">식단 확인 대기 ${mealList.filter(m=>!reviewed(m.key)).length}건</span><button type="button" id="cd-open-weight">체중 내역 ›</button></div>
+        </header>
+        <nav class="cd-tabs" aria-label="회원 관리 메뉴">${tabs.map(([key,label])=>`<button type="button" data-cd-tab="${key}" aria-pressed="${detailTab===key}">${label}</button>`).join('')}</nav>
         <div id="cd-record-week" class="min-w-0 p-3.5 rounded-2xl bg-[#EFF6FF] space-y-2">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-[13px] font-extrabold text-[#1D4ED8]">일지·피드백 날짜</h3>
@@ -178,8 +186,8 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
             `).join('')}
           </div>
         </div>
-        <div class="flex gap-2"><button id="cd-favorite" type="button" class="flex-1 rounded-xl bg-[#F4F6F9] p-3 text-xs font-bold">☆ 즐겨찾기</button></div>
-        <details class="rounded-xl bg-[#F8FAFC] p-3" open><summary class="text-xs font-bold">회원 특이사항 · 서버 동기화</summary><textarea id="cd-pinned-note" rows="2" class="mt-2 w-full rounded-lg bg-white p-2 text-sm" placeholder="수업 시 참고할 사항" maxlength="1000"></textarea><button id="cd-note-save" type="button" class="w-full rounded-xl bg-[#1D4ED8] py-2 text-xs font-bold text-white">특이사항 저장</button></details>
+        <section data-cd-panel="overview" class="space-y-3" ${detailTab!=='overview'?'hidden':''}><div class="flex gap-2"><button id="cd-favorite" type="button" class="flex-1 rounded-xl bg-[#F4F6F9] p-3 text-xs font-bold">☆ 즐겨찾기</button></div>
+        <details class="rounded-xl bg-[#F8FAFC] p-3"><summary class="text-xs font-bold">회원 특이사항 · 서버 동기화</summary><textarea id="cd-pinned-note" rows="2" class="mt-2 w-full rounded-lg bg-white p-2 text-sm" placeholder="수업 시 참고할 사항" maxlength="1000"></textarea><button id="cd-note-save" type="button" class="w-full rounded-xl bg-[#1D4ED8] py-2 text-xs font-bold text-white">특이사항 저장</button></details>
         <!-- Member snapshot before lengthy details -->
         <div class="rounded-2xl p-3.5 bg-[#EFF6FF] border border-[#DBEAFE]">
           <p class="text-[12px] font-extrabold text-[#1E3A8A]">최근 7일 한눈에 보기</p>
@@ -216,14 +224,15 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           <button type="button" id="cd-open-report" class="tap-scale py-3 rounded-xl bg-white border border-[#DBEAFE] text-[#1D4ED8] text-[12px] font-extrabold">4주 변화 리포트 ›</button>
         </div>
 
-        <section class="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white p-3"><div><p class="text-xs font-bold">해당 날짜 체중</p><p id="cd-weight-value" role="status" class="text-sm font-extrabold">불러오는 중…</p></div><button type="button" id="cd-open-weight" class="py-2 px-3 rounded-xl border border-gray-200 text-sm font-bold">기록 보기 ›</button></section>
+        ${renderPtScheduleEditor()}
+        </section>
         <!-- Today's Diet & Photos -->
-        <div id="cd-diet-section" class="p-3.5 rounded-2xl bg-[#F0FDFA] space-y-2">
+        <div id="cd-diet-section" data-cd-panel="diet" ${detailTab!=='diet'?'hidden':''} class="p-3.5 rounded-2xl bg-[#F0FDFA] space-y-2">
           <div class="flex items-center justify-between">
-            <span class="text-[12px] font-extrabold text-[#0F766E]">1. 오늘 식단 기록 (${mealList.length}끼)</span>
+            <span class="text-[12px] font-extrabold text-[#0F766E]">선택 날짜 식단 기록 (${mealList.length}끼)</span>
             <span class="text-[11px] font-bold text-[#0F766E]">수분 ${((Number(dietObj.water) || 0) / 1000).toFixed(1)}L</span>
           </div>
-          ${mealList.length ? mealList.map(m => `
+          ${mealList.length ? [...mealList].sort((a,b)=>Number(reviewed(a.key))-Number(reviewed(b.key))).map(m => `
             <div class="p-2.5 rounded-xl bg-white space-y-1.5">
               <div class="flex items-center justify-between text-[12px]">
                 <span class="font-bold text-[#111827]">${m.label}: ${escapeHtml(m.desc || '사진 기록')}</span>
@@ -240,12 +249,10 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           ${queue==='diet'?'<button type="button" id="cd-diet-next" class="w-full rounded-xl bg-[#0F766E] py-3 text-sm font-bold text-white">끼니별 저장 후 다음 회원 →</button>':''}
         </div>
 
-        ${renderPtScheduleEditor()}
-
         <!-- Routines + Type Toggle + Add Routine -->
-        <div class="space-y-2">
+        <section data-cd-panel="workout" ${detailTab!=='workout'?'hidden':''} class="space-y-2">
           <div class="flex items-center justify-between gap-1.5 flex-wrap">
-            <span class="text-[12px] font-extrabold text-[#1D4ED8]">2. 운동 루틴</span>
+            <span class="text-[12px] font-extrabold text-[#1D4ED8]">운동 루틴</span>
             <div class="flex items-center gap-1">
               <button type="button" id="cd-copy-routines-btn" class="tap-scale px-2 py-1 rounded-full bg-[#F4F6F9] text-[#4B5563] text-[11px] font-bold">루틴 복사</button>
               <button type="button" id="cd-paste-routines-btn" class="hidden tap-scale px-2 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] text-[11px] font-extrabold">붙여넣기</button>
@@ -344,12 +351,12 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
               <button type="button" id="cd-add-routine-btn" class="tap-scale flex-1 py-2 rounded-xl card-blue text-white text-[12px] font-extrabold">+ 종목 추가</button>
             </div>
           </div>
-        </div>
+        </section>
 
         <!-- Sticky Reply Box -->
-        <div class="pt-2 border-t border-gray-100 space-y-2">
+        <section data-cd-panel="reply" ${detailTab!=='reply'?'hidden':''} class="cd-reply-box space-y-3">
           <div class="flex items-center justify-between gap-1.5">
-            <span class="text-[12px] font-extrabold text-[#111827]">3. 코치 바로 답글 · 한마디</span>
+            <span class="text-[12px] font-extrabold text-[#111827]">회원 맞춤 피드백</span>
             <button type="button" id="cd-voice-btn" class="tap-scale px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-bold">🎙 음성 입력</button>
           </div>
           <textarea id="cd-reply-msg" rows="3" aria-label="회원 맞춤 피드백" placeholder="회원님께 전할 피드백을 직접 적어 주세요" class="w-full text-[14px] p-3 rounded-2xl bg-[#F4F6F9] focus:outline-none">${escapeHtml(replyMsg)}</textarea>
@@ -357,24 +364,27 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
             <summary class="cursor-pointer text-[12px] font-bold text-[#475569]">오늘의 예시·빠른 문구</summary>
             <div id="cd-reply-options" class="mt-2 space-y-2"></div>
           </details>
-          <div class="grid grid-cols-2 gap-2">
+          <div class="cd-reply-secondary">
             <button type="button" id="cd-broadcast-all" class="tap-scale py-3.5 rounded-2xl bg-[#F0FDFA] text-[#0F766E] text-[12px] font-extrabold">
               📢 전체 회원 통일
             </button>
-            <button type="button" id="cd-save-all" class="tap-scale py-3.5 rounded-2xl hero-navy text-white text-[12px] font-extrabold shadow-lg">
-              이 회원만 저장하기
-            </button>
           </div>
-          <button type="button" id="cd-save-next" class="tap-scale w-full py-3 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] text-[12px] font-extrabold">
-            저장하고 다음 대기 회원 보기 →
-          </button>
-        </div>
+        </section>
         ${state.isLive && state.trainerPassword ? `
-          <details id="cd-video-manager" class="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC]" ${videoManagerOpen ? 'open' : ''}>
+          <details id="cd-video-manager" data-cd-panel="workout" ${detailTab!=='workout'?'hidden':''} class="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC]" ${videoManagerOpen ? 'open' : ''}>
             <summary class="cursor-pointer px-3.5 py-3 text-[13px] font-extrabold text-[#334155]">업로드 영상 관리 <span class="font-semibold text-[#64748B]">· ${escapeHtml(detailDate)}</span></summary>
             <div id="cd-video-page" class="space-y-2 px-3 pb-3"></div>
           </details>
         ` : ''}
+        <div class="cd-save-bar">
+            <button type="button" id="cd-save-all" class="tap-scale py-3.5 rounded-2xl hero-navy text-white text-[12px] font-extrabold shadow-lg">
+              이 회원만 저장하기
+            </button>
+          <button type="button" id="cd-save-next" class="tap-scale w-full py-3 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] text-[12px] font-extrabold">
+            저장하고 다음 대기 회원 보기 →
+          </button>
+        </div>
+
 
       </div>
     `);
@@ -384,7 +394,10 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       const next=state.trainerOverview.find(m=>m.name!==memberName&&m.pendingDiet);
       closeModal();renderAll();if(next)openCoachDetailSheet(next.name,detailDate,'diet');else showToast('식단 확인 대기 회원 없음');
     });
-    if(queue==='diet')document.getElementById('cd-diet-section')?.scrollIntoView({block:'start'});
+    const panelRoot=document.getElementById('cd-app-detail');
+    const setDetailTab=key=>{detailTab=key;panelRoot?.querySelectorAll('[data-cd-panel]').forEach(el=>{el.hidden=el.dataset.cdPanel!==key;});panelRoot?.querySelectorAll('[data-cd-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.cdTab===key)));};
+    panelRoot?.querySelectorAll('[data-cd-tab]').forEach(el=>el.addEventListener('click',()=>setDetailTab(el.dataset.cdTab)));
+
     const draftRoot=document.getElementById('cd-record-week').parentElement;
     let oldDraft=null;try{oldDraft=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
     const captureDraft=()=>{try{sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(draftFields.map(id=>[id,document.getElementById(id)?.value||'']))))}catch{}};
@@ -410,6 +423,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       const checked=!!mealReview[key]?.checkedAt;
       button.textContent=checked?'✓ 확인했어요 · 취소':'✓ 확인했어요';
       button.setAttribute('aria-pressed',String(checked));
+      const pendingCount=document.getElementById('cd-pending-count');if(pendingCount)pendingCount.textContent='식단 확인 대기 '+mealList.filter(m=>!reviewed(m.key)).length+'건';
       const target=state.trainerOverview.find(m=>m.name===memberName);
       if(target&&detailDate===state.selectedDate)target.pendingDiet=mealList.some(m=>!reviewed(m.key));
     }
@@ -454,7 +468,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         datePicker.value = detailDate;
         return;
       }
-      openCoachDetailSheet(memberName, nextDate);
+      openCoachDetailSheet(memberName, nextDate, detailTab==='reply'?'workout':detailTab==='diet'?'diet':detailTab==='workout'?'exercise':'');
     });
     draftRoot.querySelectorAll('[data-record-day]').forEach(button => {
       button.addEventListener('click', () => {
@@ -572,6 +586,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     document.getElementById('cd-open-weight')?.addEventListener('click',()=>fitOpenWeight(memberName,true,detailDate));
     document.getElementById('cd-open-report')?.addEventListener('click',()=>fitAssessmentReport(memberName,true));
     document.getElementById('cd-jump-reply')?.addEventListener('click', () => {
+      setDetailTab('reply');
       document.getElementById('cd-reply-msg')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       document.getElementById('cd-reply-msg')?.focus({ preventScroll: true });
     });
@@ -1185,7 +1200,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       renderAll();
       if (nextMember) {
         showToast(`${memberName} 저장 완료 · 다음 회원을 여는 중`);
-        openCoachDetailSheet(nextMember.name, detailDate);
+        openCoachDetailSheet(nextMember.name, detailDate, nextMember.pendingDiet?'diet':nextMember.pendingWorkout?'workout':'exercise');
       } else {
         showToast(goNext ? `${memberName} 저장 완료 · 다음 대기 회원 없음 ✓` : `${memberName} 회원님 루틴 · 피드백 저장 완료!`);
       }

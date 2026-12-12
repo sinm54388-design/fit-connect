@@ -4684,7 +4684,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261212-weight-2').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261212-coach-ui-1').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -6716,7 +6716,7 @@
         if(first) openCoachDetailSheet(first.name,state.selectedDate,'diet');
       });
       document.querySelectorAll('.c-detail-btn').forEach(b => {
-        b.addEventListener('click', () => openCoachDetailSheet(b.dataset.cname));
+        b.addEventListener('click', () => {const member=state.trainerOverview.find(m=>m.name===b.dataset.cname);openCoachDetailSheet(b.dataset.cname,state.selectedDate,member?.pendingDiet?'diet':member?.pendingWorkout?'workout':Number(member?.directPendingVideos||0)>0?'exercise':'');});
       });
 
       document.querySelectorAll('.c-archive-btn').forEach(btn => {

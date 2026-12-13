@@ -1735,3 +1735,15 @@ test('failed video reloads signed address once then offers manual retry', async 
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(run('calls.length'),3);
 });
+
+test('coach member quick actions are first and outside tab panels', () => {
+  const root=coachDetail.indexOf('id="cd-app-detail"');
+  const nav=coachDetail.indexOf('class="cd-member-nav"',root);
+  const tabs=coachDetail.indexOf('class="cd-tabs"',root);
+  for (const id of ['cd-jump-reply','cd-preview-member','cd-copy-link','cd-reissue-link','cd-copy-handover']) {
+    const marker='id="'+id+'"';
+    const index=coachDetail.indexOf(marker,root);
+    assert.ok(index>root && index<nav && index<tabs,id);
+    assert.equal(coachDetail.split(marker).length,2,id);
+  }
+});

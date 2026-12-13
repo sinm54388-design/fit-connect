@@ -4770,7 +4770,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261212-coach-ui-2').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261213-quick-actions-top').catch(error => {
           coachDetailModule = null;
           throw error;
         });

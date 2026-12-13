@@ -1625,6 +1625,21 @@ test('past PT diary is a visible compact shortcut below workout note; todays PT 
   assert.equal((today.match(/id="home-pt-diary"/g)||[]).length,1);
 });
 
+test('home omits detailed statistics and hydration controls while diet retains hydration and calories', () => {
+  const run=app(async()=>Response.json({}));
+  run("state.memberTab='report'; state.loading=false; state.record.diet.water=750;");
+  const home=run('renderMemberView()');
+  assert.doesNotMatch(home,/상세 통계|id="btn-water-minus"|data-wml=|id="go-diet"|id="go-lesson-2"/);
+  assert.match(home,/id="home-magazine-list"/);
+  run("state.memberTab='diet';");
+  const diet=run('renderMemberView()');
+  assert.match(diet,/오늘 섭취 칼로리/);
+  assert.match(diet,/오늘 수분 채우기/);
+  assert.match(diet,/0\.75L/);
+  assert.match(diet,/id="btn-water-minus"/);
+  for (const ml of [250,500,1000]) assert.ok(diet.includes('data-wml="'+ml+'"'));
+});
+
 test('weight records use authenticated member scope, reject coach writes and stale versions', async () => {
   const token='weight-fixture';
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),v=>v.toString(16).padStart(2,'0')).join('');

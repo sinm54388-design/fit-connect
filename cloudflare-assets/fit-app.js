@@ -1345,7 +1345,7 @@
             .then(({ remuxCompatibleMov }) => remuxCompatibleMov(file, controller.signal, percent => {
               if (!controller.signal.aborted) report('MP4 호환 변환 중', Math.min(99, percent));
             })).catch(() => file)]);
-          if (converted !== file) { timing.optimization = 'compatible-mp4'; return converted; }
+          if (converted !== file) { timing.optimization = 'compatible-mp4'; if (converted.size <= VIDEO_COMPRESSION_TARGET_BYTES) return converted; file = converted; }
         } finally {
           clearTimeout(timer); signal?.removeEventListener('abort', cancel);
         }
@@ -1880,6 +1880,25 @@
     }
 
     const videoPlayUrlCache = new Map();
+    // Warm only authorization URLs, not video bytes, for the first visible clips.
+    // Scope and date checks prevent work after navigation or switching members.
+    function warmVisibleVideoUrls() {
+      if (!state.isLive || state.appMode !== 'member') return;
+      const { memberName, selectedDate, session, token } = state;
+      const auth = session ? { session } : { token };
+      const buttons = [...document.querySelectorAll('.routine-guide-btn, .dv-play-btn')];
+      const ids = [...new Set(buttons.filter(button => {
+        const r = button.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.bottom >= 0 && r.top <= window.innerHeight + 200;
+      }).map(button => button.dataset.gvidid || button.dataset.dvid)
+        .filter(id => String(id || '').startsWith('direct:')))].slice(0, 2);
+      if (!ids.length) return;
+      setTimeout(() => {
+        if (state.appMode !== 'member' || state.memberName !== memberName ||
+            state.selectedDate !== selectedDate || state.token !== token) return;
+        for (const id of ids) void resolvePlayableVideoUrl(id, auth, memberName, selectedDate).catch(() => {});
+      }, 250);
+    }
     function resolvePlayableVideoUrl(videoId, authOverride, memberOverride, date = state.selectedDate, forceRefresh = false) {
       if (!videoId) return Promise.resolve('');
       const member = memberOverride || state.memberName;
@@ -4035,16 +4054,16 @@
           const retry = () => { if (current()) void failure(); };
           video.addEventListener('error', retry, { once: true });
           const clearCurrent = () => { if (current()) clear(); };
-          video.addEventListener('loadedmetadata', clearCurrent, { once: true });
+          video.addEventListener('loadeddata', clearCurrent, { once: true });
           video.addEventListener('playing', clearCurrent);
           video.addEventListener('waiting', () => {
             if (!current()) return;
-            clear(); if (!video.paused) timer = setTimeout(retry, 15000);
+            clear(); if (!video.paused) timer = setTimeout(retry, 8000);
           });
-          video.addEventListener('pause', clearCurrent);
+          video.addEventListener('pause', () => { if (video.readyState >= 2) clearCurrent(); });
           video.addEventListener('ended', clearCurrent);
           if (video.error) retry();
-          else if (video.readyState === 0) timer = setTimeout(retry, 18000);
+          else if (video.readyState < 2) timer = setTimeout(retry, 8000);
         } catch { if (active() && generation === attempt) await failure(); }
       }
       await load();
@@ -6449,6 +6468,8 @@
       document.querySelectorAll('.dv-play-btn').forEach(b => {
         b.addEventListener('click', () => openFormGuideModal(b.dataset.dvname, b.dataset.dvfb, '', b.dataset.dvid, b.dataset.dvexercise));
       });
+
+      warmVisibleVideoUrls();
 
       document.querySelectorAll('.dv-del-btn').forEach(b => {
         b.addEventListener('click', async () => {

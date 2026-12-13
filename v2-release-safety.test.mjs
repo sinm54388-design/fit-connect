@@ -1640,6 +1640,26 @@ test('home omits detailed statistics and hydration controls while diet retains h
   for (const ml of [250,500,1000]) assert.ok(diet.includes('data-wml="'+ml+'"'));
 });
 
+test('compact home weight card preserves palette, history, instructions and accessible controls', () => {
+  const run=app(async()=>Response.json({}));
+  run("state.memberTab='report'; state.isLive=true; state.loading=false; state.dayReadError=false;");
+  const home=run('renderMemberView()');
+  const card=home.match(/<section id="home-weight-quick"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(card);
+  assert.match(card,/p-3 shadow-sm space-y-2/);
+  assert.match(card,/min-h-\[54px\]/);
+  assert.match(card,/data-weight-history/);
+  assert.match(card,/아침 공복, 같은 체중계/);
+  assert.doesNotMatch(card,/min-h-\[78px\]/);
+  const css=fs.readFileSync('cloudflare-assets/v2.tailwind.css','utf8');
+  assert.match(css,/#home-weight-quick\{background:#29476c;border-color:#29476c\}/);
+  const weight=fs.readFileSync('cloudflare-assets/fit-weight.mjs','utf8').split('export async function renderQuickWeight')[1];
+  assert.match(weight,/aria-label="오늘 체중 \(kg\)"/);
+  assert.match(weight,/min-h-\[44px\]/);
+  assert.match(weight,/>저장<\/button>/);
+  assert.match(weight,/data-weight-edit/);
+});
+
 test('weight records use authenticated member scope, reject coach writes and stale versions', async () => {
   const token='weight-fixture';
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),v=>v.toString(16).padStart(2,'0')).join('');

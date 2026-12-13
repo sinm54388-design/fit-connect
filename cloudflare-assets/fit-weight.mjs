@@ -64,7 +64,7 @@ export async function renderQuickWeight(root,request,today,openHistory){
         const payload={recorded_on:today,weight_kg:value,...(todayRow?{id:todayRow.id,version:todayRow.version}:{})};
         const res=await request(todayRow?'weightUpdate':'weightCreate',payload);
         if(res.status!=='success'||!res.record)throw Error('저장 실패');
-        todayRow=res.record;editing=false;draw();err.textContent='오늘 체중이 저장됐어요.';
+        todayRow=res.record;editing=false;draw();err.textContent='';
       }catch{err.textContent='저장 여부를 확인하지 못했어요. 기록 내역에서 확인해 주세요.';}
       finally{busy=false;input.disabled=save.disabled=false;save.textContent='저장';}
     };
@@ -75,8 +75,7 @@ export async function renderQuickWeight(root,request,today,openHistory){
     if(result.status!=='success')throw Error();
     const rows=Array.isArray(result.records)?result.records:[];
     todayRow=rows.find(r=>r.recorded_on===today)||null;
-    const recent=rows.at(-1);
-    err.textContent=recent&&recent.recorded_on!==today?'최근 기록 · '+recent.recorded_on.slice(5).replace('-','.')+' · '+Number(recent.weight_kg).toFixed(1)+' kg':'';
+    err.textContent='';
     draw();
   }catch{err.textContent='기록을 불러오지 못했어요.';content.innerHTML='<button type="button" data-weight-retry class="text-[13px] font-bold text-[#192D48]">다시 불러오기 ↻</button>';content.querySelector('button').onclick=()=>renderQuickWeight(root,request,today,openHistory);}
 }

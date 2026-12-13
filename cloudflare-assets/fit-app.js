@@ -5525,12 +5525,13 @@
             ${!showFullPtDiary ? compactPtDiary : ''}
             ${state.isLive&&!state.dayReadError&&!state.loading?`<section id="home-weight-quick" class="rounded-[24px] border border-[#D8E3F2] shadow-sm">
               <div class="flex items-center gap-2">
-                <div class="w-7 h-7 rounded-2xl bg-[#DCE7F7] text-[#294F85] flex items-center justify-center shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 10a5 5 0 0 1 10 0M12 10l2-3"/></svg></div>
-                <div class="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap"><h2 class="text-[15px] font-extrabold text-[#192D48]">오늘의 체중</h2><span data-weight-badge role="status" class="hidden text-[11px] font-semibold text-[#526987]"></span></div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap"><h2 class="text-[15px] font-extrabold text-[#192D48]">오늘의 체중</h2><span data-weight-badge role="status" class="hidden text-[11px] font-semibold text-[#526987]"></span></div>
+                  <p class="weight-measure-guide">아침 공복, 같은 체중계에서 측정해 주세요.</p>
+                </div>
                 <button type="button" data-weight-history class="shrink-0 text-[12px] font-semibold text-[#64748B] min-h-[44px]">기록 내역 ›</button>
               </div>
-              <div data-weight-content class="min-h-[54px]"><p class="text-[12px] text-[#64748B]">불러오는 중…</p></div>
-              <p class="weight-measure-guide"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 8h.01"/></svg><span>아침 공복, 같은 체중계에서 측정해 주세요.</span></p>
+              <div data-weight-content class="min-h-[48px]"><p class="text-[12px] text-[#64748B]">불러오는 중…</p></div>
               <p data-weight-status role="status" class="text-[11px] text-[#64748B] min-w-0"></p>
             </section>`:''}
 

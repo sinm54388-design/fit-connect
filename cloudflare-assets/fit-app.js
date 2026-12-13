@@ -5124,7 +5124,7 @@
       openModal(coach?member+' · 체중 기록':'체중 기록','<div id="fit-weight-panel" class="space-y-3">불러오는 중…</div>');
       const root=document.getElementById('fit-weight-panel');
       try{
-        const {renderWeightPanel}=await import('/fit-weight.mjs?v=20261212-4');
+        const {renderWeightPanel}=await import('/fit-weight.mjs?v=20261213-compact');
         if(root?.isConnected)await renderWeightPanel(root,(action,payload)=>postRecords({action,member,date:anchor,...auth,...payload}),anchor,coach,onChange);
       }catch{if(root?.isConnected)root.textContent='불러오지 못했어요. 다시 열어 주세요.';}
     }
@@ -5523,14 +5523,14 @@
             </section>
 
             ${!showFullPtDiary ? compactPtDiary : ''}
-            ${state.isLive&&!state.dayReadError&&!state.loading?`<section id="home-weight-quick" class="rounded-[24px] border border-[#D8E3F2] p-4 shadow-sm space-y-3">
-              <div class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-2xl bg-[#DCE7F7] text-[#294F85] flex items-center justify-center shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 10a5 5 0 0 1 10 0M12 10l2-3"/></svg></div>
-                <div class="flex-1 min-w-0"><h2 class="text-[15px] font-extrabold text-[#192D48]">오늘의 체중</h2><p class="text-[11px] font-medium text-[#64748B]">${getTodayKST().slice(5).replace('-','월 ')}일</p></div>
+            ${state.isLive&&!state.dayReadError&&!state.loading?`<section id="home-weight-quick" class="rounded-[24px] border border-[#D8E3F2] p-3 shadow-sm space-y-2">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-2xl bg-[#DCE7F7] text-[#294F85] flex items-center justify-center shrink-0"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 10a5 5 0 0 1 10 0M12 10l2-3"/></svg></div>
+                <div class="flex-1 min-w-0"><h2 class="text-[15px] font-extrabold text-[#192D48]">오늘의 체중</h2></div>
                 <button type="button" data-weight-history class="shrink-0 text-[12px] font-semibold text-[#64748B] min-h-[44px]">기록 내역 ›</button>
               </div>
-              <div data-weight-content class="min-h-[78px]"><p class="text-[12px] text-[#64748B]">불러오는 중…</p></div>
-              <p class="weight-measure-guide"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 8h.01"/></svg><span>아침 공복 상태에서 같은 체중계로 측정해 주세요.</span></p>
+              <div data-weight-content class="min-h-[54px]"><p class="text-[12px] text-[#64748B]">불러오는 중…</p></div>
+              <p class="weight-measure-guide"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 8h.01"/></svg><span>아침 공복, 같은 체중계에서 측정해 주세요.</span></p>
               <div class="flex items-center justify-between gap-2"><p data-weight-status role="status" class="text-[11px] text-[#64748B] min-w-0"></p><span data-weight-badge class="hidden text-[11px] font-semibold text-[#526987]"></span></div>
             </section>`:''}
 
@@ -6125,7 +6125,7 @@
       if(quickWeight?.dataset&&!quickWeight.dataset.scope&&state.appMode==='member'&&state.isLive&&!state.loading&&!state.dayReadError){
         const member=state.memberName,today=getTodayKST();
         quickWeight.dataset.scope=JSON.stringify([member,today]);
-        import('/fit-weight.mjs?v=20261212-4').then(({renderQuickWeight})=>{
+        import('/fit-weight.mjs?v=20261213-compact').then(({renderQuickWeight})=>{
           if(!quickWeight.isConnected)return;
           const request=(action,payload)=>postRecords({action,member,date:today,...fitAssessmentAuth(false),...payload});
           const refresh=()=>{if(quickWeight.isConnected)void renderQuickWeight(quickWeight,request,today,()=>fitOpenWeight(member,false,today,refresh));};

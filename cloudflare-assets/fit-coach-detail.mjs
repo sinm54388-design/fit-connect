@@ -166,6 +166,20 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   function renderDetailBody() {
     openModal(`${memberName} 회원님 · 상세 & 바로 답글`, `
       <div id="cd-app-detail" class="space-y-3">
+        <!-- Quick Status & Handover -->
+        <div class="p-3.5 rounded-2xl hero-navy text-white flex flex-col gap-2">
+          <div class="min-w-0">
+            <span class="text-[10px] font-bold text-[#5EEAD4]">${detailDate} · 체크인 ${chk.workout === 'done' ? '운동완료' : '기록대기'}</span>
+            <p class="text-[13px] font-bold mt-0.5 truncate">최근 메모: ${escapeHtml(lastMemo)}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1">
+            <button type="button" id="cd-jump-reply" class="tap-scale px-2 py-1.5 rounded-xl bg-white text-[#1E3A8A] text-[11px] font-extrabold">답글 쓰기</button>
+            <button type="button" id="cd-preview-member" class="tap-scale px-2 py-1.5 rounded-xl bg-[#5EEAD4] text-[#0F172A] text-[11px] font-extrabold">👁 보기</button>
+            <button type="button" id="cd-copy-link" class="tap-scale px-2 py-1.5 rounded-xl bg-white/15 text-white text-[11px] font-bold">🔗 링크</button>
+            <button type="button" id="cd-reissue-link" class="tap-scale px-2 py-1.5 rounded-xl bg-white/15 text-white text-[11px] font-bold">링크 재발급</button>
+            <button type="button" id="cd-copy-handover" class="tap-scale px-2 py-1.5 rounded-xl bg-white/15 text-[#5EEAD4] text-[11px] font-bold">인수인계</button>
+          </div>
+        </div>
         <div class="cd-member-nav"><button type="button" id="cd-prev-member" ${memberIndex<=0?'disabled':''} aria-label="이전 회원">‹ 이전</button><span>${memberIndex>=0?memberIndex+1:0} / ${members.length} 회원</span><button type="button" id="cd-next-member" ${memberIndex<0||memberIndex>=members.length-1?'disabled':''} aria-label="다음 회원">다음 ›</button></div>
         <header class="cd-hero">
           <div class="cd-hero-top"><div class="cd-avatar" aria-hidden="true">${escapeHtml(memberName.slice(0,1))}</div><div><h2>${escapeHtml(memberName)} 회원님</h2><p class="cd-subtitle">${escapeHtml(detailDate)} · 선택 날짜 기록</p></div></div>
@@ -202,20 +216,6 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
         <div class="rounded-2xl bg-[#EFF6FF] p-3.5 flex items-center justify-between gap-2">
           <span class="text-[13px] font-extrabold text-[#1D4ED8]">유산소 운동 · 선택 날짜</span>
           <span class="text-[16px] font-extrabold text-[#111827]">${Number.isInteger(chk.cardioMinutes) ? chk.cardioMinutes + '분' : '미기록'}</span>
-        </div>
-        <!-- Quick Status & Handover -->
-        <div class="p-3.5 rounded-2xl hero-navy text-white flex flex-col gap-2">
-          <div class="min-w-0">
-            <span class="text-[10px] font-bold text-[#5EEAD4]">${detailDate} · 체크인 ${chk.workout === 'done' ? '운동완료' : '기록대기'}</span>
-            <p class="text-[13px] font-bold mt-0.5 truncate">최근 메모: ${escapeHtml(lastMemo)}</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-1">
-            <button type="button" id="cd-jump-reply" class="tap-scale px-2 py-1.5 rounded-xl bg-white text-[#1E3A8A] text-[11px] font-extrabold">답글 쓰기</button>
-            <button type="button" id="cd-preview-member" class="tap-scale px-2 py-1.5 rounded-xl bg-[#5EEAD4] text-[#0F172A] text-[11px] font-extrabold">👁 보기</button>
-            <button type="button" id="cd-copy-link" class="tap-scale px-2 py-1.5 rounded-xl bg-white/15 text-white text-[11px] font-bold">🔗 링크</button>
-            <button type="button" id="cd-reissue-link" class="tap-scale px-2 py-1.5 rounded-xl bg-white/15 text-white text-[11px] font-bold">링크 재발급</button>
-            <button type="button" id="cd-copy-handover" class="tap-scale px-2 py-1.5 rounded-xl bg-white/15 text-[#5EEAD4] text-[11px] font-bold">인수인계</button>
-          </div>
         </div>
         ${(() => {
           const vp = [...memos].reverse().find(m => m.photo);

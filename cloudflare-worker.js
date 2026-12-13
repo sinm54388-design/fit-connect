@@ -1355,7 +1355,14 @@ async function handleRecords(request,env) {
         if(row.storage_path.startsWith(R2_MEDIA_PREFIX)&&!r2MediaReady(env))
           return json({status:'error',code:'media_unavailable'},503);
         if(r2MediaReady(env)&&(r2Path===row.storage_path||await env.FIT_MEDIA.head(r2Path).catch(()=>null))){
-          const size=r2Path===row.storage_path?Number(row.size_bytes):undefined;
+          let size=r2Path===row.storage_path?Number(row.size_bytes):undefined;
+          if(r2Path===row.storage_path&&String(row.mime||'').startsWith('video/')){
+            const object=await env.FIT_MEDIA.head(r2Path);
+            if(!object)return json({status:'error',code:'video_not_found'},404);
+            if(object.size!==size||object.httpMetadata?.contentType!==row.mime)
+              return json({status:'error',code:'video_metadata_mismatch'},409);
+            size=object.size;
+          }
           const url=await mediaGrantUrl(request,env,{path:r2Path,size},'read',60*60_000);
           return json({status:'success',url});
         }
@@ -1573,7 +1580,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '06c2fd7e3eb952f4'],
+  ['/fit-app.js', 'da79918d0359e0a3'],
   ['/v2.tailwind.css', '16f59ce26b002ff0']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

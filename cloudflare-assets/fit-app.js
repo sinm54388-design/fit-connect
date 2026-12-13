@@ -1329,6 +1329,27 @@
     }
 
     async function prepareDirectVideo(file, report, timing, signal) {
+      // Try a fast, lossless MP4 container conversion even on browsers without
+      // WebCodecs and for small QuickTime clips. Never destroy the source.
+      if (normalizeVideoMime(file) === 'video/quicktime' && !signal?.aborted) {
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        signal?.addEventListener('abort', cancel, { once: true });
+        let timer;
+        try {
+          const timeout = new Promise(resolve => { timer = setTimeout(() => {
+            controller.abort(); resolve(file);
+          }, 1800); });
+          report('영상 호환성 확인 중', 0);
+          const converted = await Promise.race([timeout, import('/fit-video-encode.mjs?v=4')
+            .then(({ remuxCompatibleMov }) => remuxCompatibleMov(file, controller.signal, percent => {
+              if (!controller.signal.aborted) report('MP4 호환 변환 중', Math.min(99, percent));
+            })).catch(() => file)]);
+          if (converted !== file) { timing.optimization = 'compatible-mp4'; return converted; }
+        } finally {
+          clearTimeout(timer); signal?.removeEventListener('abort', cancel);
+        }
+      }
       if (file.size < 12_000_000 || !normalizeVideoMime(file).startsWith('video/')) return file;
       const original = reason => {
         timing.optimization = reason;
@@ -1364,7 +1385,7 @@
         else timer = setTimeout(() => stop('timeout'), remaining);
       };
       try {
-        const preparation = import('/fit-video-encode.mjs?v=3').then(({ compressIfWorthwhile }) => {
+        const preparation = import('/fit-video-encode.mjs?v=4').then(({ compressIfWorthwhile }) => {
           controller.signal.throwIfAborted();
           return compressIfWorthwhile(file, controller.signal, percent => {
             if (!controller.signal.aborted) report('고화질 압축 중', Math.min(99, percent));
@@ -1859,14 +1880,14 @@
     }
 
     const videoPlayUrlCache = new Map();
-    function resolvePlayableVideoUrl(videoId, authOverride, memberOverride, date = state.selectedDate) {
+    function resolvePlayableVideoUrl(videoId, authOverride, memberOverride, date = state.selectedDate, forceRefresh = false) {
       if (!videoId) return Promise.resolve('');
       const member = memberOverride || state.memberName;
       const auth = authOverride || (state.appMode === 'coach' ? { password: state.trainerPassword }
         : state.session ? { session: state.session } : { token: state.token });
       const scope = auth.password ? 'coach' : 'member';
       const cached = videoPlayUrlCache.get(videoId);
-      if (cached?.member === member && cached.scope === scope && Date.now() - cached.ts < 240000) return cached.promise;
+      if (!forceRefresh && cached?.member === member && cached.scope === scope && Date.now() - cached.ts < 240000) return cached.promise;
       const action = String(videoId).startsWith('direct:') ? { action: 'directVideoPlay', id: videoId }
         : { action: 'videoPlaybackUrl', fileId: videoId, videoId };
       const entry = { member, scope, ts: Date.now() };
@@ -3937,7 +3958,7 @@
     async function openFormGuideModal(title, note, videoUrl, videoId, exerciseName = title) {
       const profile = getExerciseProfile(exerciseName);
       const muscleLabel = muscles => muscles.map(muscle => EXERCISE_MUSCLE_LABELS[muscle]).join(' · ');
-      const resolvedUrl = String(videoUrl || '').trim();
+      const resolvedUrl = String(videoId || '').startsWith('direct:') ? '' : String(videoUrl || '').trim();
       openModal(`자극 근육 · 자세 가이드`, `
         <div class="space-y-4">
           <div id="fg-video-slot">${resolvedUrl ? buildVideoPlayerHtml(resolvedUrl) : (videoId ? '<div class="p-4 rounded-2xl bg-[#F4F6F9] text-center text-[12px] font-bold text-[#1D4ED8]">🎬 영상을 불러오는 중...</div>' : '')}</div>
@@ -3974,15 +3995,59 @@
         </div>
       `);
       document.getElementById('btn-close-guide').addEventListener('click', closeModal);
-      if (!resolvedUrl && videoId && state.isLive) {
-        const slot = document.getElementById('fg-video-slot');
-        try {
-          const playUrl = await resolvePlayableVideoUrl(videoId);
-          if (slot?.isConnected && document.getElementById('modal-backdrop').classList.contains('flex')) slot.innerHTML = buildVideoPlayerHtml(playUrl);
-        } catch {
-          if (slot?.isConnected) slot.textContent = '영상을 불러오지 못했어요. 닫고 다시 시도해 주세요.';
-        }
+      const slot = document.getElementById('fg-video-slot');
+      if (slot && (resolvedUrl || (videoId && state.isLive))) {
+        const member = state.memberName, date = state.selectedDate;
+        const auth = state.appMode === 'coach' ? { password: state.trainerPassword } :
+          state.session ? { session: state.session } : { token: state.token };
+        await mountReliableVideo(slot, resolvedUrl, videoId, member, date, auth);
       }
+    }
+
+    async function mountReliableVideo(slot, resolvedUrl, videoId, member, date, auth) {
+      let generation = 0, automaticRetry = false, timer;
+      const active = () => slot.isConnected && document.getElementById('modal-backdrop')?.classList.contains('flex');
+      const clear = () => clearTimeout(timer);
+      const failure = async () => {
+        clear();
+        if (!active()) return;
+        if (!automaticRetry && videoId) {
+          automaticRetry = true;
+          await load(true);
+          return;
+        }
+        slot.innerHTML = '<div role="alert" class="p-4 rounded-2xl bg-[#F4F6F9] text-center space-y-2"><p class="text-[13px] font-bold">영상을 재생하지 못했어요.</p><p class="text-[12px] text-[#475569]">연결 상태를 확인하고 다시 시도해 주세요. 원래 운동 기록은 유지됩니다.</p><button type="button" data-video-retry class="hero-navy text-white rounded-xl px-4 py-3 text-[13px] font-bold">다시 재생하기</button></div>';
+        slot.querySelector('[data-video-retry]')?.addEventListener('click', () => { automaticRetry = false; void load(true); });
+      };
+      async function load(refresh = false) {
+        clear();
+        const attempt = ++generation;
+        if (!active()) return;
+        slot.innerHTML = '<div role="status" class="p-4 rounded-2xl bg-[#F4F6F9] text-center text-[12px] font-bold text-[#1D4ED8]">영상을 불러오는 중...</div>';
+        try {
+          const url = videoId && (refresh || !resolvedUrl) ?
+            await resolvePlayableVideoUrl(videoId, auth, member, date, refresh) : resolvedUrl;
+          if (!active() || generation !== attempt) return;
+          slot.innerHTML = buildVideoPlayerHtml(url);
+          const video = slot.querySelector('video');
+          if (!video) return;
+          const current = () => active() && generation === attempt && video.isConnected;
+          const retry = () => { if (current()) void failure(); };
+          video.addEventListener('error', retry, { once: true });
+          const clearCurrent = () => { if (current()) clear(); };
+          video.addEventListener('loadedmetadata', clearCurrent, { once: true });
+          video.addEventListener('playing', clearCurrent);
+          video.addEventListener('waiting', () => {
+            if (!current()) return;
+            clear(); if (!video.paused) timer = setTimeout(retry, 15000);
+          });
+          video.addEventListener('pause', clearCurrent);
+          video.addEventListener('ended', clearCurrent);
+          if (video.error) retry();
+          else if (video.readyState === 0) timer = setTimeout(retry, 18000);
+        } catch { if (active() && generation === attempt) await failure(); }
+      }
+      await load();
     }
 
     function openAddRoutineModal() {

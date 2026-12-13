@@ -1646,13 +1646,13 @@ test('compact home weight card preserves palette, history, instructions and acce
   const home=run('renderMemberView()');
   const card=home.match(/<section id="home-weight-quick"[\s\S]*?<\/section>/)?.[0];
   assert.ok(card);
-  assert.match(card,/p-3 shadow-sm space-y-2/);
+  assert.match(card,/data-weight-badge role="status"/);
   assert.match(card,/min-h-\[54px\]/);
   assert.match(card,/data-weight-history/);
   assert.match(card,/아침 공복, 같은 체중계/);
   assert.doesNotMatch(card,/min-h-\[78px\]/);
   const css=fs.readFileSync('cloudflare-assets/v2.tailwind.css','utf8');
-  assert.match(css,/#home-weight-quick\{background:#29476c;border-color:#29476c\}/);
+  assert.match(css,/#home-weight-quick\{background:#29476c;border-color:#29476c;display:grid;gap:4px;padding:8px 12px\}/);
   const weight=fs.readFileSync('cloudflare-assets/fit-weight.mjs','utf8').split('export async function renderQuickWeight')[1];
   assert.match(weight,/aria-label="오늘 체중 \(kg\)"/);
   assert.match(weight,/min-h-\[44px\]/);

@@ -789,6 +789,8 @@ test('upload finish retries reuse the transferred file and playback sign calls a
   assert.ok(actions.every(item => item.date === date));
   await run(`Promise.all([resolvePlayableVideoUrl('${id}'),resolvePlayableVideoUrl('${id}')])`);
   assert.equal(actions.filter(item => item.action === 'directVideoPlay').length, 1);
+  await run(`resolvePlayableVideoUrl('${id}', undefined, undefined, state.selectedDate, true)`);
+  assert.equal(actions.filter(item => item.action === 'directVideoPlay').length, 2);
   assert.match(run("buildVideoPlayerHtml('https://storage.test/play.mp4')"), /autoplay muted playsinline/);
 });
 
@@ -1697,4 +1699,39 @@ test('weight records use authenticated member scope, reject coach writes and sta
   assert.equal((await send('weightDelete',{session,id,version:2})).status,200);
   assert.equal((await send('weightList',{session})).headers.get('cache-control'),'no-store');
   assert.equal(writes,5);
+});
+
+test('lossless MOV compatibility pass produces MP4 and keeps original if aborted', async () => {
+  const {remuxCompatibleMov}=await import('./cloudflare-assets/fit-video-encode.mjs');
+  const fixture = Buffer.from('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','base64');
+  const source=new File([fixture],'fixture.mov',{type:'video/quicktime'});
+  const converted=await remuxCompatibleMov(source,new AbortController().signal);
+  assert.notEqual(converted,source);
+  assert.equal(converted.type,'video/mp4');
+  assert.equal(converted.name,'fixture.mp4');
+  const cancelled=new AbortController();cancelled.abort();
+  await assert.rejects(remuxCompatibleMov(source,cancelled.signal));
+});
+
+test('failed video reloads signed address once then offers manual retry', async () => {
+  const run=app(async()=>Response.json({}));
+  run(`document.getElementById('modal-backdrop').classList.contains=()=>true;
+    globalThis.calls=[]; globalThis.listeners={}; globalThis.manual=null;
+    globalThis.video={isConnected:true,readyState:4,paused:false,addEventListener:(n,fn)=>{listeners[n]=fn}};
+    globalThis.slot={isConnected:true,innerHTML:'',querySelector:s=>s==='video'?video:s==='[data-video-retry]'?{addEventListener:(_,fn)=>manual=fn}:null};
+    resolvePlayableVideoUrl=async(id,auth,member,date,fresh)=>{calls.push({id,member,date,fresh});return 'https://fixture.test/video.mp4'};
+  `);
+  await run("mountReliableVideo(slot,'','direct:fixture','QA','2026-12-04',{session:'test'})");
+  assert.equal(run('calls.length'),1);
+  run("listeners.error()");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run('calls.length'),2);
+  assert.equal(run('calls[1].fresh'),true);
+  run("listeners.error()");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(run('slot.innerHTML'),/다시 재생하기/);
+  assert.equal(run('calls.length'),2);
+  run('manual()');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run('calls.length'),3);
 });

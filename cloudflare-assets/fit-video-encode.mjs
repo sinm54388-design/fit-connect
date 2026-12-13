@@ -81,3 +81,47 @@ export async function compressIfWorthwhile(file, signal, onProgress, bytesPerSec
     input.dispose();
   }
 }
+
+// Lossless compatibility pass: MOV/QuickTime AVC + AAC are already encoded
+// suitably for Safari; remux into fast-start MP4 without decoding/re-encoding.
+export async function remuxCompatibleMov(file, signal, onProgress = () => {}) {
+  const input = new Input({ formats: [QTFF, MP4], source: new BlobSource(file) });
+  let conversion;
+  const cancel = () => { if (conversion) void conversion.cancel().catch(() => {}); };
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    signal.throwIfAborted();
+    const [video, videos, audios, duration] = await Promise.all([
+      input.getPrimaryVideoTrack(), input.getVideoTracks(), input.getAudioTracks(), input.getDurationFromMetadata()
+    ]);
+    if (!video || videos.length !== 1 || !Number.isFinite(duration) || duration <= 0 ||
+        await video.getCodec() !== 'avc' || await video.hasHighDynamicRange() ||
+        !(await Promise.all(audios.map(track => track.getCodec()))).every(codec => codec === 'aac')) return file;
+    const [width, height] = await Promise.all([video.getDisplayWidth(), video.getDisplayHeight()]);
+    const target = new BufferTarget();
+    const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+    conversion = await Conversion.init({ input, output, video: { codec: 'avc' }, audio: { codec: 'aac' } });
+    if (!conversion.isValid || [...videos, ...audios].some(track => !conversion.utilizedTracks.includes(track))) return file;
+    conversion.onProgress = ratio => onProgress(Math.floor(ratio * 100));
+    signal.throwIfAborted();
+    await conversion.execute();
+    signal.throwIfAborted();
+    if (!target.buffer?.byteLength || target.buffer.byteLength > 100_000_000) return file;
+    const result = new File([target.buffer], file.name.replace(/\.[^.]+$/, '') + '.mp4', { type: 'video/mp4' });
+    const check = new Input({ formats: [MP4], source: new BlobSource(result) });
+    try {
+      const [outVideo, outAudio, actualDuration] = await Promise.all([
+        check.getPrimaryVideoTrack(), check.getAudioTracks(), check.getDurationFromMetadata()
+      ]);
+      if (!outVideo || await outVideo.getCodec() !== 'avc' || outAudio.length !== audios.length ||
+          !(await Promise.all(outAudio.map(track => track.getCodec()))).every(codec => codec === 'aac') ||
+          !Number.isFinite(actualDuration) || Math.abs(duration - actualDuration) > 0.5 ||
+          await outVideo.getDisplayWidth() !== width || await outVideo.getDisplayHeight() !== height) return file;
+      return result;
+    } finally { check.dispose(); }
+  } finally {
+    if (signal.aborted) await conversion?.cancel().catch(() => {});
+    signal.removeEventListener('abort', cancel);
+    input.dispose();
+  }
+}

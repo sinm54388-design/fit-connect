@@ -205,8 +205,8 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
     querySelectorAll(){return [];}
   }
   const sessionDraft={};
-  let answer=false,historyResolve;
-  const api={selectedDate:date,sessionDraft,open(){},members:async()=>({members:['Fixture A','Fixture B'],nativeMembers:['Fixture A','Fixture B']}),validVideo:file=>file.type==='video/mp4',history:()=>new Promise(resolve=>{historyResolve=resolve;})};
+  let answer=false,historyResolve,opened;
+  const api={selectedDate:date,sessionDraft,open(title,html,fullScreen){opened={title,html,fullScreen};},members:async()=>({members:['Fixture A','Fixture B'],nativeMembers:['Fixture A','Fixture B']}),validVideo:file=>file.type==='video/mp4',history:()=>new Promise(resolve=>{historyResolve=resolve;})};
   async function open(){
     const controls=new Map([['reps',new Control('12')],['count',new Control('3')]]);
     const get=name=>{if(!controls.has(name))controls.set(name,new Control());return controls.get(name);};
@@ -219,7 +219,12 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
     return {get,form};
   }
   let {get,form}=await open();
+  assert.equal(opened.fullScreen,true);
+  assert.match(opened.html,/class="cq-steppers"/);
+  assert.match(opened.html,/id="coach-quick-reps" type="number"[^>]*inputmode="numeric"/);
+  assert.equal(get('manual').open,true);
   get('member').value='Fixture A';get('member').handlers.change();
+  assert.equal(get('manual').open,false);
   get('exercise').value='랫풀다운';get('exercise').handlers.change();
   get('weight-plus').handlers.click();get('weight-plus').handlers.click();get('reps-minus').handlers.click();get('count-plus').handlers.click();
   assert.equal(get('weight').value,'5');assert.equal(get('reps').value,'11');assert.equal(get('count').value,'4');
@@ -235,14 +240,18 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
   assert.equal(sessionDraft.value.videos[0].exercise,'랫풀다운');
   get('add').handlers.click();
   assert.equal(get('text').value,'랫풀다운 40kg 8회 4세트');
+  assert.equal(get('record-preview').textContent,'랫풀다운 40kg 8회 4세트');
+  assert.equal(get('record-count').textContent,'1줄');
   form.isConnected=false;
   ({get,form}=await open());
   assert.equal(get('member').value,'Fixture A');assert.equal(get('text').value,'랫풀다운 40kg 8회 4세트');
   assert.equal(get('video-count').textContent,'1 / 4개');
+  assert.equal(get('record-preview').textContent,'랫풀다운 40kg 8회 4세트');
   get('member').value='Fixture B';get('member').handlers.change();
   assert.equal(get('member').value,'Fixture A');assert.equal(sessionDraft.value.videos.length,1);
   answer=true;get('member').value='Fixture B';get('member').handlers.change();
   assert.equal(get('text').value,'');assert.equal(sessionDraft.value.videos.length,0);
+  assert.equal(get('record-preview').textContent,'아직 추가한 운동이 없어요.');
   assert.equal(sessionDraft.value.member,'Fixture B');
   api.sessionDraft={};form.isConnected=false;({get}=await open());
   assert.equal(get('text').value,'');assert.equal(get('video-count').textContent,'0 / 4개');

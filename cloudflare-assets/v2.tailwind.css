@@ -69,3 +69,41 @@
 #cd-app-detail [data-meal-state]{display:inline-block;padding:5px 9px;border-radius:8px;background:#e6f0eb}
 #cd-app-detail button:focus-visible{outline:2px solid #436789;outline-offset:2px}
 @media(max-width:360px){#modal-backdrop.coach-fullscreen #modal-panel{padding-inline:10px}#cd-app-detail .cd-kpis strong{font-size:15px}}
+
+/* Compact live PT workspace: scoped to the quick-registration form only. */
+#coach-quick-form{display:flex;flex-direction:column;gap:10px;padding-bottom:env(safe-area-inset-bottom,0px);font-size:14px;color:#172b46}
+#coach-quick-form .cq-context{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+#coach-quick-form .cq-context label,#coach-quick-form .cq-label{display:block;font-size:12px;font-weight:700;min-width:0}
+#coach-quick-form .cq-context input,#coach-quick-form .cq-context select,#coach-quick-form .cq-label select,#coach-quick-form .cq-label input,#coach-quick-form .cq-recorded textarea{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;margin-top:4px;border:1px solid #dce2e9;border-radius:11px;background:#fff;padding:8px;font-size:16px;font-weight:600;color:#172b46}
+#coach-quick-form .cq-label input.hidden{display:none}
+#coach-quick-form .cq-context input[type=date]{appearance:none;-webkit-appearance:none;text-align:center;padding-inline:5px}
+#coach-quick-form .cq-context input[type=date]::-webkit-date-and-time-value{text-align:center;min-height:1.2em}
+#coach-quick-form .cq-card{background:#fff;border:1px solid #e0e4e9;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
+#coach-quick-form .cq-section-label{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:750;gap:6px}
+#coach-quick-form .cq-section-label span{font-weight:600;color:#64748b}
+#coach-quick-form .cq-camera{display:grid;grid-template-columns:1.35fr 1fr;gap:8px}
+#coach-quick-form .cq-camera button,#coach-quick-form .cq-add,#coach-quick-form .cq-actions button{min-height:44px;border-radius:12px;font-weight:750;font-size:14px}
+#coach-quick-form .cq-camera button:first-child{display:flex;align-items:center;justify-content:center;gap:6px}
+#coach-quick-form #coach-quick-album-button{border:1px solid #dce2e9;background:white}
+#coach-quick-form #coach-quick-previous{min-height:44px;color:#294e80;font-size:12px;font-weight:700;padding:0 6px}
+#coach-quick-form .cq-steppers{display:grid;gap:4px}
+#coach-quick-form .cq-step{display:grid;grid-template-columns:minmax(64px,1fr) 46px minmax(55px,1fr) 46px;align-items:center;gap:4px;background:#f2f5f8;border-radius:12px;padding:3px 5px 3px 10px}
+#coach-quick-form .cq-step label{font-size:13px;font-weight:750}
+#coach-quick-form .cq-step small{display:block;font-size:11px;font-weight:500;color:#64748b}
+#coach-quick-form .cq-step button{height:44px;background:#fff;border:1px solid #e1e6ed;border-radius:9px;font-size:21px;font-weight:650;color:#172b46}
+#coach-quick-form .cq-step input{display:block;appearance:textfield;-moz-appearance:textfield;min-width:0;width:100%;height:44px;border:0;background:transparent;text-align:center;font-size:20px;font-weight:800;color:#172b46}
+#coach-quick-form .cq-step input::-webkit-inner-spin-button,#coach-quick-form .cq-step input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#coach-quick-form .cq-add{background:#e9eef5;color:#172b46;width:100%}
+#coach-quick-form .cq-recorded{gap:5px}
+#coach-quick-form #coach-quick-record-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55;max-height:130px;overflow:auto;color:#334155}
+#coach-quick-form .cq-recorded summary{display:flex;align-items:center;min-height:44px;color:#294e80;font-size:13px;font-weight:700;cursor:pointer;list-style:none}
+#coach-quick-form .cq-recorded summary::after{content:' ›';margin-left:auto}
+#coach-quick-form .cq-recorded details[open] summary::after{content:' ⌄'}
+#coach-quick-form .cq-recorded textarea{font-weight:400}
+#coach-quick-form .cq-bottom{position:sticky;bottom:0;z-index:3;background:#f8f6f1;padding:8px 0 max(8px,env(safe-area-inset-bottom));border-top:1px solid #e0e4e9}
+#coach-quick-form .cq-actions{display:flex;gap:8px}
+#coach-quick-form .cq-actions button:not(.hidden){flex:1;min-height:48px}
+#coach-quick-form .cq-actions #coach-quick-discard{flex:0 0 68px;border:1px solid #dce2e9;background:#fff;font-size:13px}
+#coach-quick-form .cq-draft-note{font-size:10px;color:#64748b;text-align:center;margin-top:4px}
+#coach-quick-form #coach-quick-status:not(:empty){margin:0 0 6px;max-height:72px;overflow:auto}
+#coach-quick-form button:disabled{opacity:.5}

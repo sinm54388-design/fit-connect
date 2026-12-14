@@ -4770,7 +4770,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261213-quick-actions-top').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261214-automation-1').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -5957,6 +5957,79 @@
       coachPrefsServer.set(member,result.pref);return result.pref;
     }
     let coachReturnScroll=null;
+    function coachAutomationTasks(list,date) {
+      const tasks=[];
+      const add=(m,type,label,queue,priority)=>tasks.push({name:m.name,type,label,queue,priority});
+      for(const m of list){
+        if(!m?.name)continue;
+        if(m.pendingDiet)add(m,'diet','식단 피드백','diet',1);
+        if(m.pendingWorkout)add(m,'workout','운동 피드백','workout',1);
+        if(Number(m.directPendingVideos)>0)add(m,'video','영상 확인 '+Number(m.directPendingVideos)+'건','exercise',2);
+        if(m.ptScheduled&&!m.ptCompleted)add(m,'pt','PT '+(m.ptTime||'시간 미정')+' · 수업 준비 / 일지 확인','exercise',0);
+        if(m.lastDate&&daysBetween(m.lastDate,date)>=4)add(m,'dormant','최근 기록 '+daysBetween(m.lastDate,date)+'일 전','',3);
+      }
+      return tasks.sort((a,b)=>a.priority-b.priority||a.name.localeCompare(b.name,'ko'));
+    }
+    function openCoachAutomation() {
+      if(state.appMode!=='coach'||!state.isLive||!state.trainerPassword)return;
+      const date=state.selectedDate,login=coachLoginVersion;
+      const tasks=coachAutomationTasks(state.trainerOverview||[],date);
+      const verified=state.coachNativeOverview&&state.coachOverviewDate===date&&!state.coachOverviewStatus;
+      const count=type=>tasks.filter(x=>x.type===type).length;
+      const rows=tasks.map((t,i)=>`<button type="button" data-auto-task="${i}" class="tap-scale w-full rounded-xl bg-[#F4F6F9] p-3 text-left flex items-center justify-between gap-2"><span><strong class="block text-[14px] text-[#111827]">${escapeHtml(t.name)} 회원님</strong><span class="text-[12px] text-[#475569]">${escapeHtml(t.label)}</span></span><span class="text-[12px] font-bold text-[#1D4ED8]">열기 ›</span></button>`).join('');
+      openModal('AI 업무센터',`
+        <div id="coach-auto-center" class="space-y-3">
+          <section class="hero-navy rounded-[24px] p-4 text-white space-y-2">
+            <p class="text-[12px] font-bold text-white/75">${escapeHtml(date)} · 자동 업무 분류</p>
+            <h2 class="text-[20px] font-extrabold">${tasks.length}건의 관리 업무</h2>
+            <p class="text-[12px] text-white/90">${verified?'현재 회원 현황 기준':'현재 화면에 불러온 기록만 기준 · 일부 미확인'}</p>
+            <p class="text-[13px] font-bold">수업 ${count('pt')} · 식단 ${count('diet')} · 운동 ${count('workout')} · 영상 ${count('video')} · 관리 ${count('dormant')}</p>
+          </section>
+          <button id="coach-auto-quick" type="button" class="tap-scale w-full rounded-xl hero-navy p-3 text-white text-sm font-bold">수업 일지 빠른 등록 · 음성 받아쓰기 / 텍스트</button>
+          <section class="rounded-2xl bg-white p-3 shadow-sm space-y-2"><h3 class="text-[14px] font-extrabold">AI 운영 브리핑</h3><p id="coach-auto-briefing" class="text-[13px] text-[#475569]" role="status">브리핑을 불러오는 중…</p></section>
+          <section class="rounded-2xl bg-white p-3 shadow-sm space-y-2">
+            <div class="flex items-center justify-between"><h3 class="text-[14px] font-extrabold">자동 운영 점검</h3><button type="button" id="coach-auto-run" class="rounded-xl bg-[#F4F6F9] p-2 text-[12px] font-bold">지금 점검</button></div>
+            <div id="coach-auto-report" role="status" class="space-y-2 text-[12px] text-[#475569]">최근 예약 점검 결과를 불러오는 중…</div>
+            <p class="text-[11px] text-[#475569]">매일 12시 예약 점검 · 영상은 최근 R2 영상 최대 12개 저장 상태만 확인 (재생 검증 아님). 회원 기록은 변경하지 않습니다.</p>
+          </section>
+          <section class="rounded-2xl bg-white p-3 shadow-sm space-y-2"><h3 class="text-[14px] font-extrabold">우선 처리 업무</h3>${rows||'<p class="text-[12px] text-[#475569]">현재 불러온 기록에서는 분류된 업무가 없습니다.</p>'}</section>
+          <p class="text-[11px] text-[#475569]">업무 분류와 피드백 초안은 기록 기반입니다. AI 브리핑은 매일 별도로 생성되며, 회원 피드백은 자동 발송하지 않습니다.</p>
+        </div>`,true);
+      const root=document.getElementById('coach-auto-center');
+      const current=()=>root?.isConnected&&document.getElementById('modal-backdrop').classList.contains('flex')&&state.appMode==='coach'&&coachLoginVersion===login;
+      const status=document.getElementById('coach-auto-report');
+      const briefing=document.getElementById('coach-auto-briefing');
+      const btn=document.getElementById('coach-auto-run');
+      let busy=false;
+      const load=async(run)=>{
+        if(busy||!current())return;
+        busy=true;btn.disabled=true;
+        status.textContent=run?'실시간 점검 중…':'최근 예약 점검 결과를 불러오는 중…';
+        try{
+          const result=await postRecords({action:'coachAutomationStatus',date,password:state.trainerPassword,run});
+          if(!current())return;
+          briefing.textContent=result?.briefing?.briefing || (result?.briefingStatus==='unavailable'?'브리핑 연결 실패 · 미확인':'선택 날짜의 AI 브리핑은 아직 생성되지 않았어요.');
+          const r=result?.report;
+          if(!r){status.textContent='저장된 예약 점검 결과가 아직 없습니다. 지금 점검을 눌러 확인할 수 있어요.';return;}
+          const c=r.checks||{},m=c.members,mag=c.magazine,media=c.media;
+          const stamp=new Date(r.checkedAt);
+          const when=Number.isFinite(+stamp)?stamp.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'시간 미확인';
+          const lines=[
+            '회원 기록: '+(m?.status==='checked'?m.members+'명 분석 · 최근 7일 활동 '+m.weeklyActive+'명':'미검증'),
+            '매거진: '+(mag?.status==='checked'?mag.published+'편 · '+(mag.missing.length?'누락 '+mag.missing.join(', '):'필수 카테고리 모두 확인'):'미검증'),
+            '영상 저장: '+(media?.status==='checked'?media.sample+'개 표본 · 누락 '+media.missing+' · 크기 불일치 '+media.sizeMismatch+' · 미확인 '+media.unavailable:'미검증')
+          ];
+          status.innerHTML='<p class="font-bold">'+escapeHtml((run?'실시간':'예약')+' 점검 · '+r.date+' · '+when)+'</p>'+lines.map(line=>'<p>'+escapeHtml(line)+'</p>').join('');
+        }catch{if(current()){status.textContent='점검 실패 · 정상 여부는 미확인입니다. 다시 시도해 주세요.';briefing.textContent='브리핑 요청 실패 · 미확인';}}
+        finally{busy=false;if(current())btn.disabled=false;}
+      };
+      root.querySelectorAll('[data-auto-task]').forEach(b=>b.addEventListener('click',()=>{
+        if(!current())return;const task=tasks[Number(b.dataset.autoTask)];if(task)openCoachDetailSheet(task.name,date,task.queue);
+      }));
+      document.getElementById('coach-auto-quick').addEventListener('click',()=>{if(current()){closeModal();document.getElementById('coach-quick-registration')?.click();}});
+      btn.addEventListener('click',()=>load(true));
+      void load(false);
+    }
     function renderCoachView() {
       const prefs=coachLocalPrefs();const favorites=Array.isArray(prefs.favorites)?prefs.favorites:[];
       if (state.isLive && state.coachOverviewDate !== state.selectedDate && state.coachOverviewStatus) {
@@ -6046,6 +6119,10 @@
             </section>
 
             ${state.isLive && state.trainerPassword ? `
+              <button type="button" id="coach-automation-center" class="tap-scale flex w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm text-[#1E3A8A]">
+                <span><strong class="block text-[14px] font-extrabold">AI 업무센터</strong><span class="block text-[11px] text-[#475569]">자동 업무 분류 · 운영 점검</span></span>
+                <span class="text-[12px] font-bold">${coachAutomationTasks(list,state.selectedDate).length}건 ›</span>
+              </button>
               <button type="button" id="coach-quick-registration"
                 class="tap-scale flex w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm text-[#1E3A8A]">
                 <span class="text-[14px] font-extrabold">수업 일지 빠른 등록</span>
@@ -6661,6 +6738,7 @@
       const goL = document.getElementById('go-lesson');
       if (goL) goL.addEventListener('click', () => { state.memberTab = 'lesson'; state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; renderAll(); });
       // Coach events
+      document.getElementById('coach-automation-center')?.addEventListener('click', openCoachAutomation);
       document.getElementById('coach-refresh-overview')?.addEventListener('click', refreshCoachOverview);
       document.getElementById('coach-quick-registration')?.addEventListener('click', async (event) => {
         const button = event.currentTarget;
@@ -6673,7 +6751,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261209-cue-1');
+          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-automation-1');
           requireCoach();
           openCoachQuickRegistration({
             selectedDate: state.selectedDate,

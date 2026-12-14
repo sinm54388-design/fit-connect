@@ -302,8 +302,8 @@ export function openCoachQuickRegistration(api) {
       <label for="coach-quick-text" class="block text-[13px] font-bold">추가한 운동 · 직접 수정 가능</label>
       <textarea id="coach-quick-text" rows="2" maxlength="3500"
         class="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-[16px]"
-        placeholder="운동을 추가하면 여기에 표시돼요."></textarea>
-      <p class="text-[11px] text-[#475569]">중량을 비워두면 미입력으로 저장됩니다. 기존 문장 입력도 가능해요.</p>
+        placeholder="예: 벤치프레스 40kg 12회 3세트, 랫풀다운 35kg 15회 4세트"></textarea>
+      <p class="text-[11px] text-[#475569]">중량을 비워두면 미입력으로 저장됩니다. 키보드 마이크로 음성 받아쓰거나 문장으로 입력할 수 있어요.</p>
       <div class="flex items-center justify-between text-[13px] font-bold">운동 영상 <span id="coach-quick-video-count" class="font-medium text-[#475569]">0 / 4개</span></div>
       <div class="grid grid-cols-2 gap-2">
         <button id="coach-quick-camera-button" type="button" class="tap-scale hero-navy rounded-xl py-3 text-[14px] font-extrabold text-white">바로 촬영하기</button>

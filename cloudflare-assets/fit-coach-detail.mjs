@@ -4,6 +4,17 @@ export function homeworkProgress(routine) {
   return { total, done, complete: done >= total };
 }
 
+export function recordFeedbackDraft(kind,routines,meals) {
+  if(kind==='diet'){
+    const labels=meals.map(m=>m.label).filter(Boolean);
+    return labels.length?labels.join('·')+' 식단을 기록해 주셨네요. 꾸준히 공유해 주셔서 감사해요. 식사 후 포만감이나 컨디션도 함께 알려주세요.':'';
+  }
+  const done=routines.filter(r=>r.routineType!=='homework'||r.completedSets?.some(Boolean));
+  if(!done.length)return '';
+  const names=done.map(r=>String(r.name||'').trim()).filter(Boolean).slice(0,3);
+  return '운동 기록 '+done.length+'종목을 남겨주셨네요. '+(names.length?names.join('·')+' 진행하면서 ':'운동하면서 ')+'느낀 점이나 불편한 부분이 있었다면 알려주세요. 다음 수업에 참고할게요.';
+}
+
 export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest, queue = '' }) {
   const weekDaysList = buildWeekDays(detailDate);
   const initialPtDays = weekPtMap || Object.fromEntries(weekDaysList.map(({ fullDate }) => [
@@ -248,6 +259,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
           <p class="text-[11px] font-bold text-[#475569]">하루 전체 피드백 (선택 · 아래 전체 저장 버튼으로 저장)</p><div class="flex flex-wrap gap-1 pt-1">
             ${dietPresets.map((dp, idx) => `<button type="button" data-dpidx="${idx}" class="cd-dp-btn tap-scale px-2 py-1 rounded-lg bg-white text-[#0F766E] text-[11px] font-bold shadow-sm">+ ${dp.slice(0, 11)}</button>`).join('')}
           </div>
+          <button type="button" id="cd-auto-diet" class="w-full rounded-xl bg-white p-2 text-xs font-bold text-[#0F766E]">기록 기반 피드백 초안 만들기</button>
           <input id="cd-diet-msg" value="${escapeHtml(dietMsg)}" placeholder="하루 전체 식단 피드백 (선택)" class="w-full text-[12px] px-3 py-2 rounded-xl bg-white focus:outline-none" />
           ${queue==='diet'?'<button type="button" id="cd-diet-next" class="w-full rounded-xl bg-[#0F766E] py-3 text-sm font-bold text-white">끼니별 저장 후 다음 회원 →</button>':''}
         </div>
@@ -364,6 +376,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
             <button type="button" id="cd-voice-btn" class="tap-scale px-2.5 py-1 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-bold">음성 입력</button>
           </div>
           <textarea id="cd-reply-msg" rows="3" aria-label="회원 맞춤 피드백" placeholder="회원님께 전할 피드백을 직접 적어 주세요" class="w-full text-[14px] p-3 rounded-2xl bg-[#F4F6F9] focus:outline-none">${escapeHtml(replyMsg)}</textarea>
+          <button type="button" id="cd-auto-workout" class="w-full rounded-xl bg-[#EFF6FF] p-2 text-xs font-bold text-[#1D4ED8]">기록 기반 피드백 초안 만들기</button>
           <details id="cd-reply-suggestions" class="rounded-xl bg-[#F8FAFC] px-3 py-2">
             <summary class="cursor-pointer text-[12px] font-bold text-[#475569]">오늘의 예시·빠른 문구</summary>
             <div id="cd-reply-options" class="mt-2 space-y-2"></div>
@@ -418,6 +431,16 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     let oldDraft=null;try{oldDraft=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
     const captureDraft=()=>{const status=document.getElementById('cd-save-status');try{sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(draftFields.map(id=>[id,document.getElementById(id)?.value||'']))));if(status)status.textContent='이 탭에 임시 보관됨 · 서버 저장 필요';}catch{if(status)status.textContent='임시 보관 실패 · 서버 저장 필요';}};
     draftRoot.addEventListener('input',e=>{if(draftFields.includes(e.target.id))captureDraft();});
+    for(const [buttonId,fieldId,kind] of [['cd-auto-diet','cd-diet-msg','diet'],['cd-auto-workout','cd-reply-msg','workout']]){
+      document.getElementById(buttonId)?.addEventListener('click',()=>{
+        const field=document.getElementById(fieldId);
+        if(!field||field.value.trim()){showToast('기존 피드백이 있어 덮어쓰지 않았어요.');return;}
+        const draft=recordFeedbackDraft(kind,routines,mealList);
+        if(!draft){showToast('아직 초안을 만들 기록이 없어요.');return;}
+        field.value=draft;captureDraft();showToast('초안만 작성했어요. 확인 후 저장해 주세요.');
+      });
+    }
+
     if(oldDraft&&draftFields.some(id=>typeof oldDraft[id]==='string'&&oldDraft[id]!==document.getElementById(id)?.value)){
       const restore=document.createElement('button');restore.type='button';restore.className='w-full rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800';restore.textContent='이전 작성 중이던 입력 내용 불러오기';
       draftRoot.prepend(restore);

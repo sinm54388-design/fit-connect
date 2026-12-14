@@ -1747,3 +1747,27 @@ test('coach member quick actions are first and outside tab panels', () => {
     assert.equal(coachDetail.split(marker).length,2,id);
   }
 });
+
+test('member video library immediately shows three latest uploads while preserving body-part filters', () => {
+  const run = app(() => assert.fail('No API request expected'));
+  const videos = [
+    {id:'direct:a', createdAt:'2026-12-10T00:00:00Z',question:'스쿼트'},
+    {id:'direct:b', createdAt:'2026-12-14T00:00:00Z',question:'레그프레스'},
+    {id:'direct:c', createdAt:'2026-12-13T00:00:00Z',question:'벤치프레스'},
+    {id:'direct:d', createdAt:'2026-12-12T00:00:00Z',question:'랫풀다운'}
+  ];
+  run('state.directVideos = '+JSON.stringify(videos));
+  assert.equal(run('state.memberVideoView.part'),'recent');
+  const recent = run('renderMemberVideoLibrary()');
+  assert.match(recent,/data-video-part="recent" aria-pressed="true"/);
+  assert.deepEqual([...recent.matchAll(/data-dvid="([^"]+)"/g)].map(m=>m[1]),['direct:b','direct:c','direct:d']);
+  assert.match(recent,/영상 더 보기/);
+  run("state.memberVideoView.videoLimit=13");
+  assert.equal([...run('renderMemberVideoLibrary()').matchAll(/data-dvid="/g)].length,4);
+  run("state.memberVideoView={part:'하체',videoLimit:10}");
+  assert.deepEqual([...run('renderMemberVideoLibrary()').matchAll(/data-dvid="([^"]+)"/g)].map(m=>m[1]),['direct:b','direct:a']);
+  run("state.memberVideoView={part:'복근',videoLimit:10}");
+  assert.match(run('renderMemberVideoLibrary()'),/이 부위에 분류된 영상이 없어요/);
+  run("state.memberVideoView={part:'recent',videoLimit:3}");
+  assert.match(run('renderMemberVideoLibrary()'),/data-dvid="direct:b"/);
+});

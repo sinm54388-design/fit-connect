@@ -950,7 +950,7 @@
       ],
 
       directVideos: [],
-      memberVideoView: { part: null, videoLimit: 10 },
+      memberVideoView: { part: 'recent', videoLimit: 3 },
       trainerOverview: []
     };
 
@@ -5438,14 +5438,15 @@
           ${list.length > videoLimit ? '<button type="button" data-video-more="videos" class="w-full rounded-xl bg-[#F4F6F9] py-2 text-[12px] font-bold text-[#1D4ED8]">영상 더 보기</button>' : ''}
         </div>`;
       const labels = [...MEMBER_VIDEO_BODY_PARTS.map(([label]) => label), '미분류'];
-      const partVideos = byPart.get(part);
+      const partVideos = part === 'recent' || !part ? videos : byPart.get(part);
       return `
         <section class="bg-white rounded-[24px] p-5 space-y-3" aria-label="운동 영상">
           <h3 class="text-[15px] font-bold text-[#111827]">운동 영상 <span class="text-[12px] text-[#475569]">${videos.length}개</span></h3>
           <div class="flex flex-wrap gap-1.5" aria-label="운동 부위">
+            <button type="button" data-video-part="recent" aria-pressed="${part === 'recent' || !part}" class="rounded-full px-3 py-2 text-[12px] font-bold ${part === 'recent' || !part ? 'card-blue text-white' : 'bg-[#F4F6F9] text-[#475569]'}">최근 영상</button>
             ${labels.map(label => `<button type="button" data-video-part="${label}" aria-pressed="${part === label}" class="rounded-full px-3 py-2 text-[12px] font-bold ${part === label ? 'card-blue text-white' : 'bg-[#F4F6F9] text-[#475569]'}">${label} ${byPart.get(label)?.length || 0}</button>`).join('')}
           </div>
-          ${partVideos?.length ? renderRows(partVideos) : `<p class="px-1 py-2 text-[12px] text-[#475569]">${part ? '이 부위에 분류된 영상이 없어요.' : '운동 부위를 선택해 주세요.'}</p>`}
+          ${partVideos?.length ? renderRows(partVideos) : `<p class="px-1 py-2 text-[12px] text-[#475569]">이 부위에 분류된 영상이 없어요.</p>`}
         </section>`;
     }
 
@@ -6537,7 +6538,7 @@
           const view = state.memberVideoView;
           if (button.dataset.videoPart) {
             view.part = button.dataset.videoPart;
-            view.videoLimit = 10;
+            view.videoLimit = view.part === 'recent' ? 3 : 10;
           } else {
             view.videoLimit += 10;
           }
@@ -6754,7 +6755,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-compact-pt');
+          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261215-member-video-visible');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           openCoachQuickRegistration({

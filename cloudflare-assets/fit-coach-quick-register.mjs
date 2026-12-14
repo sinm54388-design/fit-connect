@@ -427,6 +427,10 @@ export function openCoachQuickRegistration(api) {
     save.classList.add('hidden');
     setStatus('');
   }
+  function resetVisionReview() {
+    visionConsent.checked = false;
+    visionResult.textContent = 'AI 추천은 확인용이며 일지는 자동 등록되지 않습니다.';
+  }
   function updateVideoControls() {
     videoCount.textContent = videoEntries.length + ' / 4개';
     cameraButton.disabled = albumButton.disabled = busy || videoEntries.length >= 4;
@@ -465,6 +469,7 @@ export function openCoachQuickRegistration(api) {
         if (busy) return;
         entry.preparation?.controller.abort();
         videoEntries = videoEntries.filter(item => item !== entry);
+        resetVisionReview();
         clearReview();
         showAttachment(videoEntries.length ? videoEntries.length + '개 첨부 완료' : '');
         updateTarget();
@@ -530,6 +535,7 @@ export function openCoachQuickRegistration(api) {
     if (busy || !files.length) return;
     try {
       videoEntries = appendQuickVideos(videoEntries, files, api.validVideo);
+      resetVisionReview();
       clearReview();
       showAttachment(videoEntries.length + '개 첨부 완료 · 영상마다 연결할 운동을 선택해 주세요.');
       updateTarget();
@@ -629,6 +635,7 @@ export function openCoachQuickRegistration(api) {
       summary.classList.add('hidden');
       label.classList.add('hidden');
       videoEntries = [];
+      resetVisionReview();
       label.replaceChildren();
       showAttachment(entries.length ? '영상 ' + entries.length + '개 등록 완료' : '');
       api.onSaved(lesson.date);

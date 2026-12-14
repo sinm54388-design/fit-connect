@@ -6751,7 +6751,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-vision-1');
+          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-vision-2');
           requireCoach();
           openCoachQuickRegistration({
             selectedDate: state.selectedDate,

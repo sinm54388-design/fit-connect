@@ -20,6 +20,7 @@
   "r2_buckets": [
     { "binding": "FIT_MEDIA" }
   ],
+  "triggers": { "crons": ["0 3 * * *"] },
   "previews": {
     "r2_buckets": [
       {

@@ -501,6 +501,64 @@ async function buildOverview(supaGet,date,base) {
   });
   return {status:'success',date,weekStart,members,partial:true,windowDays:OVERVIEW_WINDOW_DAYS};
 }
+// Coach-only automation. It never writes member records or repairs/deletes media.
+// The periodic report contains aggregate counts only, and uses one fixed R2 key.
+const AUTOMATION_REPORT_KEY='internal/coach-automation/latest-v1.json';
+function automationOverview(overview,date) {
+  const members=overview.members||[];
+  const count=predicate=>members.filter(predicate).length;
+  return {
+    members:members.length, active:count(m=>m.activeToday),
+    diet:count(m=>m.pendingDiet), workout:count(m=>m.pendingWorkout),
+    video:members.reduce((sum,m)=>sum+(Number(m.directPendingVideos)||0),0),
+    pt:count(m=>m.ptScheduled&&!m.ptCompleted),
+    dormant:count(m=>m.lastDate&&m.lastDate<=shiftDay(date,-4)),
+    noRecord:count(m=>!m.lastDate),
+    weeklyActive:count(m=>m.weeklyActiveDays>0)
+  };
+}
+async function automationCheck(supaGet,bucket,date) {
+  const report={date,checkedAt:new Date().toISOString(),source:'native_supabase',checks:{}};
+  const assess=async(key,fn)=>{try{report.checks[key]={status:'checked',...await fn()};}
+    catch{report.checks[key]={status:'unavailable'};}};
+  // Limit read/load so this cannot become a performance or cost regression.
+  await Promise.all([
+    assess('members',async()=>automationOverview(await buildOverview(supaGet,date),date)),
+    assess('magazine',async()=>{
+      const rows=await supaGet('/rest/v1/fit_columns?select=category&status=eq.published&published_at=eq.'+date+'&limit=1000','automation_magazine');
+      const categories=['트레이닝','영양/식단','회복/습관'];
+      return {published:rows.length,missing:categories.filter(c=>!rows.some(r=>r.category===c))};
+    }),
+    assess('media',async()=>{
+      if(!bucket)throw Error('media binding missing');
+      const rows=await supaGet('/rest/v1/fit_direct_videos?select=storage_path,size_bytes&state=eq.ready&mime=like.video.*&storage_path=like.'+encodeURIComponent(R2_MEDIA_PREFIX+'*')+'&order=created_at.desc,id.desc&limit=12','automation_media');
+      const results=await Promise.all(rows.map(async row=>{
+        try {
+          const object=await bucket.head(row.storage_path);
+          return !object?'missing':Number(row.size_bytes)>0&&object.size!==Number(row.size_bytes)?'sizeMismatch':'ok';
+        }catch{return 'unavailable';}
+      }));
+      return {sample:rows.length,missing:results.filter(x=>x==='missing').length,
+        sizeMismatch:results.filter(x=>x==='sizeMismatch').length,unavailable:results.filter(x=>x==='unavailable').length};
+    })
+  ]);
+  return report;
+}
+async function scheduledAutomation(env,scheduledTime) {
+  const base=String(env.SUPABASE_URL||'').trim().replace(/\/+$/,'');
+  const key=String(env.SUPABASE_SECRET_KEY||'').trim();
+  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)||!key||!env.FIT_MEDIA)
+    throw Error('automation configuration missing');
+  const get=async path=>{
+    const res=await fetch(base+path,{headers:{apikey:key,Accept:'application/json'},signal:AbortSignal.timeout(8000)});
+    if(!res.ok)throw Error('automation query failed');
+    return res.json();
+  };
+  const date=new Date(scheduledTime+9*3600000).toISOString().slice(0,10);
+  const report=await automationCheck(get,env.FIT_MEDIA,date);
+  await env.FIT_MEDIA.put(AUTOMATION_REPORT_KEY,JSON.stringify(report),{httpMetadata:{contentType:'application/json'}});
+}
+
 // Workout history for the habit calendar and "previous record" hints.
 // Same rules as api/records.js buildWorkoutHistory: a day counts when any set
 // is completed; "previous" is the latest completed entry per exercise name
@@ -684,7 +742,7 @@ async function handleRecords(request,env) {
       await validCoachCookie(request,env))
     input.password=env.TRAINER_PASSWORD;
   const directVideo=['directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','directVideoDelete'].includes(action);
-  if(!['read','verify','trainerOverview','trainerVideoQueue','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave','coachMealCheck'].includes(action)&&!directVideo&&!weightAction)
+  if(!['read','verify','trainerOverview','trainerVideoQueue','coachAutomationStatus','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave','coachMealCheck'].includes(action)&&!directVideo&&!weightAction)
     return json({status:'error',code:'read_only'},405);
   const member=String(input.member||'').trim();
   // Older magazine clients omitted the date. Use today in Korea for legacy link verification.
@@ -1011,6 +1069,20 @@ async function handleRecords(request,env) {
         :await supaWrite('/rest/v1/fit_columns','POST',payload,'column_publish');
       return json({status:'success',column:rows?.[0]||null});
     }catch(error){return failed(error);}
+  }
+  if(action==='coachAutomationStatus') {
+    if(input.password===undefined)return json({status:'denied',code:'trainer_only'},403);
+    try {
+      const briefingPromise=supaGet('/rest/v1/fit_ai_briefings?select=briefing_date,briefing,generated_at&briefing_date=eq.'+date+'&limit=1','automation_briefing')
+        .then(rows=>({briefing:rows[0]||null,briefingStatus:'checked'})).catch(()=>({briefing:null,briefingStatus:'unavailable'}));
+      if(input.run===true){
+        const [report,briefing]=await Promise.all([automationCheck(supaGet,env.FIT_MEDIA,date),briefingPromise]);
+        return json({status:'success',report,mode:'manual',...briefing});
+      }
+      if(!env.FIT_MEDIA)return json({status:'success',report:null,mode:'unavailable',...await briefingPromise});
+      const saved=await env.FIT_MEDIA.get(AUTOMATION_REPORT_KEY).catch(()=>null);
+      return json({status:'success',report:saved?JSON.parse(await saved.text()):null,mode:'scheduled',...await briefingPromise});
+    }catch{return json({status:'error',code:'automation_unavailable'},502);}
   }
   if(action==='trainerOverview') {
     try {
@@ -1580,7 +1652,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', 'e46e0f00fde8d71b'],
+  ['/fit-app.js', '9df4ae9d264dfaa0'],
   ['/v2.tailwind.css', '16f59ce26b002ff0']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {
@@ -1592,6 +1664,9 @@ async function serveVersionedPublicAsset(request, env, url) {
   return new Response(asset.body, {status:asset.status, statusText:asset.statusText, headers});
 }
 export default {
+  async scheduled(event,env,ctx) {
+    ctx.waitUntil(scheduledAutomation(env,event.scheduledTime));
+  },
   async fetch(request,env) {
     const requestUrl = new URL(request.url);
     const path=requestUrl.pathname;

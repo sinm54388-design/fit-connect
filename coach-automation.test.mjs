@@ -132,3 +132,62 @@ test('quick registration distinguishes ambiguous vision from frame or API errors
   assert.match(match.text,/AI 추천 1개/);
   assert.equal(match.exercise,'B');
 });
+
+test('quick registration clears stale AI results and consent only when video attachments change', async()=>{
+  const {appendQuickVideos,approvedVisionSuggestion}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const code=fs.readFileSync('cloudflare-assets/fit-coach-quick-register.mjs','utf8').split('export function openCoachQuickRegistration(api) {')[1];
+  assert.ok(code,'real registration handlers must exist');
+  class Control {
+    constructor(){this.value='';this.checked=false;this.disabled=false;this.children=[];this.style={};this.handlers={};this.classList={add(){},remove(){},toggle(){}};}
+    addEventListener(name,cb){this.handlers[name]=cb;}
+    replaceChildren(...children){this.children=children;}
+    append(...children){this.children.push(...children);}
+    setAttribute(){}
+    querySelectorAll(){return [];}
+  }
+  const controls=new Map();
+  const get=name=>{if(!controls.has(name))controls.set(name,new Control());return controls.get(name);};
+  const form=new Control();
+  form.isConnected=true;
+  form.querySelector=selector=>get(selector.replace('#coach-quick-',''));
+  const api={open(){},selectedDate:date,members:async()=>({members:[],nativeMembers:[]}),validVideo:file=>file.type==='video/mp4',suggestExercise:async()=>({status:'success',suggestion:'B'})};
+  const context={
+    document:{getElementById:()=>form,createElement:()=>new Control()},
+    option:(label,value)=>({label,value}),appendQuickVideos,approvedVisionSuggestion,
+    parseWorkout:()=>({exercises:[{name:'A'},{name:'B'}]}),quickWorkoutText:()=>'',videoVisionStrip:async()=> 'fixture',api
+  };
+  vm.runInNewContext('function openCoachQuickRegistration(api) {'+code+'\nopenCoachQuickRegistration(api);',context);
+  await Promise.resolve();
+  const album=get('video'),camera=get('camera'),consent=get('vision-consent'),result=get('vision-result');
+  const row=index=>get('target-label').children[index];
+  const select=index=>row(index).children[1];
+  const remove=index=>row(index).children[0].children[1].handlers.click();
+  const file=name=>({name,size:100,type:'video/mp4'});
+  const attach=(control,files)=>{control.files=files;control.handlers.change();};
+  const help='AI 추천은 확인용이며 일지는 자동 등록되지 않습니다.';
+  attach(album,[file('fixture-a.mp4'),file('fixture-b.mp4')]);
+  select(0).value='A';select(0).handlers.change();
+  consent.checked=true;consent.handlers.change();
+  await get('vision').handlers.click();
+  assert.match(result.textContent,/AI 추천 1개/);
+  assert.equal(select(0).value,'A');assert.equal(select(1).value,'B');
+  consent.checked=true;consent.handlers.change();
+  attach(album,[]); // cancelling the chooser must not change existing state
+  assert.match(result.textContent,/AI 추천 1개/);assert.equal(consent.checked,true);
+  attach(album,[{name:'invalid',size:0,type:'video/mp4'}]);
+  assert.match(result.textContent,/AI 추천 1개/);assert.equal(consent.checked,true);
+  remove(1);
+  assert.equal(result.textContent,help);assert.equal(consent.checked,false);
+  assert.equal(get('vision').disabled,true);assert.equal(select(0).value,'A');
+  consent.checked=true;consent.handlers.change();
+  attach(camera,[file('fixture-c.mp4')]);
+  assert.equal(result.textContent,help);assert.equal(consent.checked,false);
+  assert.equal(select(0).value,'A');assert.equal(select(1).value,'');
+  consent.checked=true;consent.handlers.change();
+  await get('vision').handlers.click();
+  assert.match(result.textContent,/AI 추천 1개/);
+  remove(1);remove(0);
+  assert.equal(result.textContent,help);assert.equal(consent.checked,false);
+  attach(album,[file('fixture-d.mp4')]);
+  assert.equal(result.textContent,help);assert.equal(select(0).value,'');
+});

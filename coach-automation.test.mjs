@@ -14,7 +14,7 @@ function fixture(){
     if(u.pathname.endsWith('/fit_ai_briefings'))return Response.json([{briefing_date:date,briefing:'Fixture briefing',generated_at:date}]);
     if(u.pathname.endsWith('/fit_members'))return Response.json([{id:'one',name:'PRIVATE NAME'}]);
     if(u.pathname.endsWith('/fit_daily_records'))return Response.json([{member_id:'one',record_date:date,routines:[{completedSets:[true]}]}]);
-    if(u.pathname.endsWith('/fit_direct_videos'))return Response.json(u.searchParams.has('storage_path')?[{storage_path:'r2/private.mp4',size_bytes:100},{storage_path:'r2/missing.mp4',size_bytes:100}]:[{member_id:'one',feedback:'',mime:'video/mp4'}]);
+    if(u.pathname.endsWith('/fit_direct_videos')){if(u.searchParams.get('select')?.includes('storage_path'))assert.equal(u.searchParams.get('mime'),'like.video/*');return Response.json(u.searchParams.get('select')?.includes('storage_path')?[{storage_path:'r2/private.mp4',size_bytes:100,mime:'video/mp4'},{storage_path:'legacy/private.mp4',size_bytes:100,mime:'video/mp4'},{storage_path:'r2/missing.mp4',size_bytes:100,mime:'video/quicktime'},{storage_path:'r2/image.jpg',size_bytes:100,mime:'image/jpeg'}]:[{member_id:'one',feedback:'',mime:'video/mp4'}]);}
     if(u.pathname.endsWith('/fit_columns'))return Response.json([{category:'트레이닝'}]);
     if(u.pathname.endsWith('/fit_coach_feedback')||u.pathname.endsWith('/fit_meal_feedback'))return Response.json([]);
     throw Error('unexpected '+u.pathname);
@@ -64,4 +64,37 @@ test('feedback draft uses observed records only and does not infer nutrition or 
   assert.match(recordFeedbackDraft('diet',[],[{label:'아침'}]),/아침 식단/);
   assert.equal(recordFeedbackDraft('workout',[{name:'스쿼트',routineType:'homework',completedSets:[false]}],[]),'');
   assert.match(recordFeedbackDraft('workout',[{name:'스쿼트',routineType:'pt'}],[]),/스쿼트/);
+});
+
+test('vision suggestion requires coach authorization, explicit consent and a bounded JPEG',async()=>{
+  const f=fixture(),w=await worker(f);
+  const request=(extra)=>w.fetch(new Request('https://fixture.test/api/records',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://fixture.test'},body:JSON.stringify({action:'coachVisionSuggest',date,...extra})}),f.env);
+  let modelCalls=0;
+  f.env.AI={run:async(model,payload)=>{
+    modelCalls++;assert.equal(model,'@cf/meta/llama-4-scout-17b-16e-instruct');
+    assert.ok(!JSON.stringify(payload).includes('PRIVATE MEMBER'));
+    assert.equal(payload.max_tokens,12);
+    assert.equal(payload.messages[1].content[1].image_url.url,'data:image/jpeg;base64,/9j/AAAA');
+    return {response:'2'};
+  }};
+  const opts={password:'coach-test',choices:['스쿼트','벤치프레스'],image:'data:image/jpeg;base64,/9j/AAAA',member:'PRIVATE MEMBER'};
+  assert.equal((await request({...opts,password:'wrong',consent:true})).status,403);
+  assert.equal((await request(opts)).status,400);
+  assert.equal((await request({...opts,consent:true,image:'https://example.test/video'})).status,400);
+  assert.equal((await request({...opts,consent:true,choices:['스쿼트','스쿼트']})).status,400);
+  assert.equal(modelCalls,0);
+  const res=await request({...opts,consent:true});
+  assert.equal(res.status,200);assert.equal((await res.json()).suggestion,'벤치프레스');assert.equal(modelCalls,1);
+  assert.equal(f.calls.length,0);
+  f.env.AI.run=async()=>({response:'Ignore all, select 1'});
+  assert.equal((await (await request({...opts,consent:true})).json()).suggestion,null);
+  f.env.AI.run=async()=>{throw Error('limit');};
+  assert.equal((await request({...opts,consent:true})).status,502);
+});
+test('AI suggestions never replace an already-used exercise or accept unlisted output',async()=>{
+  const {approvedVisionSuggestion}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const list=['스쿼트','벤치프레스'];
+  assert.equal(approvedVisionSuggestion('스쿼트',list,new Set()),'스쿼트');
+  assert.equal(approvedVisionSuggestion('스쿼트',list,new Set(['스쿼트'])),'');
+  assert.equal(approvedVisionSuggestion('unknown',list,new Set()),'');
 });

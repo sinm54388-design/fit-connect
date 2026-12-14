@@ -1066,7 +1066,7 @@
         delete payload.session;
       }
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutMs = (payload?.action === 'directVideoBegin' || payload?.action === 'directVideoFinish' || payload?.action === 'memberSession' || (payload?.action === 'dietSave' && Object.values(payload.diet || {}).some(meal => meal?.photos?.length))) ? 25000 : 12000;
+      const timeoutMs = (payload?.action === 'directVideoBegin' || payload?.action === 'directVideoFinish' || payload?.action === 'memberSession' || payload?.action === 'coachVisionSuggest' || (payload?.action === 'dietSave' && Object.values(payload.diet || {}).some(meal => meal?.photos?.length))) ? 25000 : 12000;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
       try {
         let res;
@@ -6017,7 +6017,7 @@
           const lines=[
             '회원 기록: '+(m?.status==='checked'?m.members+'명 분석 · 최근 7일 활동 '+m.weeklyActive+'명':'미검증'),
             '매거진: '+(mag?.status==='checked'?mag.published+'편 · '+(mag.missing.length?'누락 '+mag.missing.join(', '):'필수 카테고리 모두 확인'):'미검증'),
-            '영상 저장: '+(media?.status==='checked'?media.sample+'개 표본 · 누락 '+media.missing+' · 크기 불일치 '+media.sizeMismatch+' · 미확인 '+media.unavailable:'미검증')
+            '영상 저장: '+(media?.status==='checked'&&media.sample>0?media.sample+'개 표본 · 누락 '+media.missing+' · 크기 불일치 '+media.sizeMismatch+' · 미확인 '+media.unavailable:media?.status==='checked'?'대상 표본 없음 · 미검증':'미검증')
           ];
           status.innerHTML='<p class="font-bold">'+escapeHtml((run?'실시간':'예약')+' 점검 · '+r.date+' · '+when)+'</p>'+lines.map(line=>'<p>'+escapeHtml(line)+'</p>').join('');
         }catch{if(current()){status.textContent='점검 실패 · 정상 여부는 미확인입니다. 다시 시도해 주세요.';briefing.textContent='브리핑 요청 실패 · 미확인';}}
@@ -6751,7 +6751,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-automation-1');
+          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-vision-1');
           requireCoach();
           openCoachQuickRegistration({
             selectedDate: state.selectedDate,
@@ -6767,6 +6767,10 @@
             async write(member, date, routines) {
               requireCoach();
               return writeAppsRecord({ data: { routines }, baselineRoutineIds: [] }, member, date, { password: state.trainerPassword });
+            },
+            async suggestExercise(image,choices,date) {
+              requireCoach();
+              return postRecords({action:'coachVisionSuggest',password:state.trainerPassword,date,image,choices,consent:true});
             },
             validVideo: normalizeVideoMime,
             async prepare(file, signal, report) {

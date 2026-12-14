@@ -278,6 +278,43 @@ export function appendQuickVideos(entries, files, validVideo) {
   return [...entries, ...files.map(file => ({ file, exercise: '', upload: null }))];
 }
 
+// Only small JPEG thumbnails of local, newly-selected videos are sent, not the
+// full clip, filename, audio track, member name or IDs. The user initiates it.
+export async function videoVisionStrip(file) {
+  const video=document.createElement('video');
+  const objectUrl=URL.createObjectURL(file);
+  video.muted=true;video.playsInline=true;video.preload='auto';
+  const waitFor=(event,ready)=>new Promise((resolve,reject)=>{
+    let timer;
+    const cleanup=()=>{clearTimeout(timer);video.removeEventListener(event,done);video.removeEventListener('error',fail);};
+    const done=()=>{cleanup();resolve();};
+    const fail=()=>{cleanup();reject(new Error('영상 프레임을 읽지 못했어요.'));};
+    timer=setTimeout(fail,6000);video.addEventListener(event,done,{once:true});video.addEventListener('error',fail,{once:true});
+    if(ready?.())done();
+  });
+  try{
+    const loaded=waitFor('loadedmetadata');video.src=objectUrl;await loaded;
+    if(!Number.isFinite(video.duration)||video.duration<=0||!video.videoWidth||!video.videoHeight)throw Error('영상 정보를 읽지 못했어요.');
+    const canvas=document.createElement('canvas');canvas.width=576;canvas.height=192;
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('프레임 추출을 지원하지 않는 기기예요.');
+    ctx.fillStyle='#101010';ctx.fillRect(0,0,576,192);
+    for(const [i,fraction] of [0.2,0.5,0.8].entries()){
+      const target=Math.min(video.duration-0.01,video.duration*fraction);
+      if(Math.abs(video.currentTime-target)>0.001){const seek=waitFor('seeked');video.currentTime=Math.max(0,target);await seek;}
+      await waitFor('loadeddata',()=>video.readyState>=2);
+      const scale=Math.min(192/video.videoWidth,192/video.videoHeight),w=video.videoWidth*scale,h=video.videoHeight*scale;
+      ctx.drawImage(video,i*192+(192-w)/2,(192-h)/2,w,h);
+    }
+    const image=canvas.toDataURL('image/jpeg',0.65);
+    if(!image.startsWith('data:image/jpeg;base64,')||image.length>115000)throw Error('프레임 크기가 너무 커요.');
+    return image;
+  }finally{video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(objectUrl);}
+}
+
+export function approvedVisionSuggestion(suggestion,choices,used){
+  return typeof suggestion==='string'&&choices.includes(suggestion)&&!used.has(suggestion)?suggestion:'';
+}
+
 function option(label, value) { return new Option(label, value); }
 
 export function openCoachQuickRegistration(api) {
@@ -313,6 +350,11 @@ export function openCoachQuickRegistration(api) {
       <input id="coach-quick-video" type="file" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" class="hidden" aria-label="앨범에서 영상 선택">
       <p id="coach-quick-attachment" aria-live="polite" class="hidden rounded-xl border border-[#DCE5EE] bg-[#F8FAFC] p-3 text-[13px]"></p>
       <div id="coach-quick-target-label" class="hidden space-y-2"></div>
+      <div id="coach-quick-vision-panel" class="hidden space-y-2 rounded-xl border border-[#E2E8F0] p-3">
+        <label class="flex gap-2 text-[12px] text-[#475569]"><input id="coach-quick-vision-consent" type="checkbox">회원 동의를 받은 영상의 작은 프레임 3장을 Cloudflare AI로 분석하는 것을 확인했습니다. 원본 영상과 이름은 보내지 않습니다.</label>
+        <button id="coach-quick-vision" type="button" class="w-full rounded-xl bg-[#EFF6FF] p-3 text-[13px] font-bold text-[#1D4ED8]" disabled>AI가 영상별 운동 종목 추천</button>
+        <p id="coach-quick-vision-result" role="status" class="text-[11px] text-[#475569]">AI 추천은 확인용이며 일지는 자동 등록되지 않습니다.</p>
+      </div>
       <button id="coach-quick-review" type="submit" class="tap-scale hero-navy w-full rounded-xl py-3 text-[14px] font-extrabold text-white">등록 내용 확인</button>
       <div id="coach-quick-summary" class="hidden space-y-2 rounded-xl bg-[#EFF6FF] p-3 text-[14px]"></div>
       <button id="coach-quick-save" type="button" class="hidden tap-scale hero-navy w-full rounded-xl py-3 text-[14px] font-extrabold text-white">일지에 등록</button>
@@ -324,6 +366,8 @@ export function openCoachQuickRegistration(api) {
   const input = find('text'), fileInput = find('video'), label = find('target-label');
   const cameraInput = find('camera'), cameraButton = find('camera-button'), albumButton = find('album-button'), videoCount = find('video-count');
   const dateInput = find('date'), memberInput = find('member');
+  const visionPanel=find('vision-panel'),visionConsent=find('vision-consent'),visionButton=find('vision'),visionResult=find('vision-result');
+
   dateInput.value = api.selectedDate || kstDate.format(new Date());
   const review = find('review'), summary = find('summary'), save = find('save'), status = find('status');
   const setStatus = (value) => { status.textContent = value; };
@@ -387,6 +431,9 @@ export function openCoachQuickRegistration(api) {
     videoCount.textContent = videoEntries.length + ' / 4개';
     cameraButton.disabled = albumButton.disabled = busy || videoEntries.length >= 4;
     cameraButton.style.opacity = albumButton.style.opacity = cameraButton.disabled ? '0.5' : '1';
+    visionPanel.classList.toggle('hidden',!api.suggestExercise||!videoEntries.length);
+    visionConsent.disabled=busy;
+    visionButton.disabled=busy||!visionConsent.checked||!videoEntries.length;
   }
   function updateTarget() {
     updateVideoControls();
@@ -430,6 +477,35 @@ export function openCoachQuickRegistration(api) {
       return row;
     }));
   }
+  visionConsent.addEventListener('change',updateVideoControls);
+  visionButton.addEventListener('click',async()=>{
+    if(busy||!visionConsent.checked||!api.suggestExercise)return;
+    let lesson;
+    try{lesson=parseWorkout(workoutText(),new Date(),memberList?.members,dateInput.value);}
+    catch(error){visionResult.textContent=error.message;return;}
+    const choices=[...new Set(lesson.exercises.map(x=>x.name))];
+    if(choices.length<2){visionResult.textContent='운동이 한 종목이면 자동 연결되므로 AI 분석이 필요 없어요.';return;}
+    clearReview();lock(true);
+    let matched=0,unmatched=0;
+    try{
+      for(const [i,entry] of videoEntries.entries()){
+        if(entry.exercise)continue; // Never overwrite manual choices or duplicate targets.
+        if(!form.isConnected)break;
+        visionResult.textContent='영상 '+(i+1)+'/'+videoEntries.length+' 분석 중…';
+        try{
+          const image=await videoVisionStrip(entry.file);
+          if(!form.isConnected)break;
+          const response=await api.suggestExercise(image,choices,dateInput.value);
+          if(!form.isConnected)break;
+          const used=new Set(videoEntries.filter(x=>x!==entry).map(x=>x.exercise).filter(Boolean));
+          const suggestion=approvedVisionSuggestion(response?.suggestion,choices,used);
+          if(suggestion){entry.exercise=suggestion;matched++;}else unmatched++;
+        }catch{unmatched++;}
+      }
+      visionResult.textContent='AI 추천 '+matched+'개 · 미확인 '+unmatched+'개. 운동 연결을 확인한 뒤 등록해 주세요.';
+      updateTarget();
+    }finally{visionConsent.checked=false;lock(false);}
+  });
   input.addEventListener('input', () => { clearReview(); updateTarget(); });
   dateInput.addEventListener('change', () => { clearReview(); updateTarget(); });
   function prepareFirst() {

@@ -736,7 +736,7 @@ export function openCoachQuickRegistration(api) {
     try {
       const { lesson, entries } = draft;
       const result = await saveCoachBatch(lesson, entries, api);
-      setStatus((result.alreadySaved ? '이미 등록된 수업이에요.' : lesson.member + ' 회원의 일지에 등록했어요.') + (entries.length ? ' · 영상 ' + entries.length + '개 연결 완료' : ''));
+      setStatus((result.alreadySaved ? '이미 등록된 수업이에요.' : lesson.member + ' · ' + lesson.date + ' 일지에 등록했어요.') + (entries.length ? ' · 영상 ' + entries.length + '개 연결 완료' : ''));
       save.classList.add('hidden');
       draft = null;
       fileInput.value = '';

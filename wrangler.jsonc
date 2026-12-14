@@ -21,6 +21,7 @@
     { "binding": "FIT_MEDIA" }
   ],
   "triggers": { "crons": ["0 3 * * *"] },
+  "ai": { "binding": "AI" },
   "previews": {
     "r2_buckets": [
       {

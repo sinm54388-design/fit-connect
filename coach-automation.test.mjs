@@ -98,3 +98,37 @@ test('AI suggestions never replace an already-used exercise or accept unlisted o
   assert.equal(approvedVisionSuggestion('스쿼트',list,new Set(['스쿼트'])),'');
   assert.equal(approvedVisionSuggestion('unknown',list,new Set()),'');
 });
+
+test('quick registration distinguishes ambiguous vision from frame or API errors without changing manual links',async()=>{
+  const modulePath='./cloudflare-assets/fit-coach-quick-register.mjs';
+  const {approvedVisionSuggestion}=await import(modulePath);
+  const code=fs.readFileSync(modulePath,'utf8').match(/visionButton\.addEventListener\('click',async\(\)=>\{[\s\S]*?\n  \}\);/)?.[0];
+  assert.ok(code,'real click handler must exist');
+  async function run(suggestExercise,videoVisionStrip=async()=> 'fixture'){
+    let click;
+    const visionResult={},visionConsent={checked:true};
+    const videoEntries=[{file:{},exercise:'A'},{file:{}}];
+    const context={visionButton:{addEventListener(_,cb){click=cb;}},busy:false,visionConsent,
+      api:{suggestExercise},parseWorkout:()=>({exercises:[{name:'A'},{name:'B'}]}),workoutText:()=>'',memberList:{members:[]},dateInput:{value:date},
+      clearReview(){},lock(){},videoEntries,form:{isConnected:true},visionResult,videoVisionStrip,approvedVisionSuggestion,updateTarget(){}};
+    vm.runInNewContext(code,context);
+    await click();
+    assert.equal(visionConsent.checked,false);
+    assert.equal(videoEntries[0].exercise,'A');
+    return {text:visionResult.textContent,exercise:videoEntries[1].exercise};
+  }
+  const uncertain=await run(async()=>({status:'success',suggestion:null}));
+  assert.match(uncertain.text,/미확인 1개/);
+  assert.doesNotMatch(uncertain.text,/분석 오류/);
+  for(const result of [
+    await run(async()=>{throw Error('AI unavailable');}),
+    await run(async()=>({status:'error'})),
+    await run(async()=>{throw Error('must not call');},async()=>{throw Error('frame unavailable');})
+  ]){
+    assert.match(result.text,/미확인 0개 · 분석 오류 1개/);
+    assert.equal(result.exercise,undefined);
+  }
+  const match=await run(async()=>({status:'success',suggestion:'B'}));
+  assert.match(match.text,/AI 추천 1개/);
+  assert.equal(match.exercise,'B');
+});

@@ -486,7 +486,7 @@ export function openCoachQuickRegistration(api) {
     const choices=[...new Set(lesson.exercises.map(x=>x.name))];
     if(choices.length<2){visionResult.textContent='운동이 한 종목이면 자동 연결되므로 AI 분석이 필요 없어요.';return;}
     clearReview();lock(true);
-    let matched=0,unmatched=0;
+    let matched=0,unmatched=0,failed=0;
     try{
       for(const [i,entry] of videoEntries.entries()){
         if(entry.exercise)continue; // Never overwrite manual choices or duplicate targets.
@@ -497,12 +497,13 @@ export function openCoachQuickRegistration(api) {
           if(!form.isConnected)break;
           const response=await api.suggestExercise(image,choices,dateInput.value);
           if(!form.isConnected)break;
+          if(response?.status!=='success'){failed++;continue;}
           const used=new Set(videoEntries.filter(x=>x!==entry).map(x=>x.exercise).filter(Boolean));
           const suggestion=approvedVisionSuggestion(response?.suggestion,choices,used);
           if(suggestion){entry.exercise=suggestion;matched++;}else unmatched++;
-        }catch{unmatched++;}
+        }catch{failed++;}
       }
-      visionResult.textContent='AI 추천 '+matched+'개 · 미확인 '+unmatched+'개. 운동 연결을 확인한 뒤 등록해 주세요.';
+      visionResult.textContent='AI 추천 '+matched+'개 · 미확인 '+unmatched+'개'+(failed?' · 분석 오류 '+failed+'개. 오류 영상은 다시 시도하거나 직접 연결해 주세요.':'. 운동 연결을 확인한 뒤 등록해 주세요.');
       updateTarget();
     }finally{visionConsent.checked=false;lock(false);}
   });

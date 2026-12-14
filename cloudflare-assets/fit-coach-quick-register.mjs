@@ -330,9 +330,10 @@ export function openCoachQuickRegistration(api) {
         <label>수업 날짜 <input id="coach-quick-date" type="date" required></label>
       </div>
       <div id="coach-quick-composer" class="cq-card">
-        <label class="cq-label">운동 선택
+        <label class="cq-label">운동 이름
           <select id="coach-quick-exercise"><option value="">운동 선택</option>${['스쿼트','레그프레스','벤치프레스','랫풀다운','시티드로우','숄더프레스','데드리프트','푸시업','레그컬','레그익스텐션','덤벨프레스','사이드레터럴레이즈'].map(name => '<option value="' + name + '">' + name + '</option>').join('')}<option value="__custom">직접 입력</option></select>
-          <input id="coach-quick-custom" placeholder="운동 이름 입력" class="hidden">
+          <input id="coach-quick-custom" placeholder="운동 이름 직접 입력" class="hidden">
+          <div id="coach-quick-recent" class="flex flex-wrap gap-2 mt-2" aria-label="최근 사용 운동"></div>
         </label>
         <div class="cq-section-label">운동 영상 <span id="coach-quick-video-count">0 / 4개</span></div>
         <div class="cq-camera">
@@ -419,6 +420,15 @@ export function openCoachQuickRegistration(api) {
   const initialMembers = loadMembers().catch(() => null);
   const exercise = find('exercise'), custom = find('custom'), weight = find('weight'), reps = find('reps'), count = find('count'), add = find('add');
   const previous = find('previous'), discard = find('discard');
+  const recent = find('recent');
+  const recentNames = Array.isArray(session.recentNames) ? session.recentNames.filter(n=>typeof n==='string').slice(0,6) : [];
+  function renderRecent(){
+    recent.replaceChildren(...recentNames.map(name=>{
+      const b=document.createElement('button');b.type='button';b.className='rounded-xl border border-[#DCE5EE] px-3 py-2 text-[13px]';b.textContent=name;
+      b.addEventListener('click',()=>{if(busy)return;const known=Array.from(exercise.options).some(o=>o.value===name);exercise.value=known?name:'__custom';custom.value=known?'':name;exercise.dispatchEvent(new Event('change'));});return b;
+    }));
+  }
+  renderRecent();
   const adjustments = [['weight',weight,2.5,0,1200],['reps',reps,1,1,100],['count',count,1,1,30]];
   const stepButtons = [];
   const currentName = () => (exercise.value === '__custom' ? custom.value : exercise.value).trim();
@@ -464,6 +474,7 @@ export function openCoachQuickRegistration(api) {
       const w=String(hint.weight ?? '').trim(), r=String(hint.reps ?? '').trim();
       if (w && /^\d+(?:\.\d+)?$/.test(w) && Number(w)<=1200) weight.value=w;
       if (/^\d+$/.test(r) && Number(r)>=1 && Number(r)<=100) reps.value=String(Number(r));
+      const c=String(hint.sets ?? hint.count ?? '').trim();if(/^\d+$/.test(c)&&Number(c)>=1&&Number(c)<=30)count.value=String(Number(c));
       clearReview();remember();setStatus(hint.date+' 최근 운동 기록을 참고했어요. 오늘 수치를 확인해 주세요.');
     } catch { if(revision===at && form.isConnected) setStatus('이전 기록을 불러오지 못했어요. 직접 입력해 주세요.'); }
   });
@@ -485,6 +496,7 @@ export function openCoachQuickRegistration(api) {
     const line = quickExerciseLine(name, kg, reps.value, count.value);
     if (input.value.trimEnd().length + line.length + 1 > 3500) throw new Error('운동 기록이 너무 길어요.');
     input.value = [input.value.trimEnd(), line].filter(Boolean).join('\n');
+    const oldIndex=recentNames.indexOf(name);if(oldIndex>=0)recentNames.splice(oldIndex,1);recentNames.unshift(name);recentNames.splice(6);session.recentNames=recentNames.slice();renderRecent();
     exercise.value = '';
     custom.value = '';
     custom.classList.add('hidden');
@@ -497,7 +509,7 @@ export function openCoachQuickRegistration(api) {
     try { if (!addExercise()) setStatus('운동 이름을 먼저 선택해 주세요.'); else setStatus('운동을 추가했어요. 다음 운동을 선택해 주세요.'); }
     catch (error) { setStatus(error.message); }
   });
-  exercise.addEventListener('change', () => { custom.classList.toggle('hidden', exercise.value !== '__custom'); clearReview(); updateTarget(); remember(); });
+  exercise.addEventListener('change', () => { custom.classList.toggle('hidden', exercise.value !== '__custom'); weight.value=''; reps.value='12'; count.value='3'; clearReview(); updateTarget(); remember(); if(currentName() && memberInput.value) previous.click(); });
   [custom, weight, reps, count].forEach(control => control.addEventListener('input', () => { clearReview(); if(control===custom)updateTarget(); remember(); }));
   memberInput.addEventListener('change', () => {
     const old=boundMember;

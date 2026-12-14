@@ -322,37 +322,45 @@ export function openCoachQuickRegistration(api) {
   if (session.busy) return;
   const restored = session.value;
   api.open('수업 중 빠른 기록', `
-    <form id="coach-quick-form" class="space-y-3 text-[#111827]">
-      <label class="block text-[13px] font-bold">회원 선택
-        <select id="coach-quick-member" class="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-white p-2 text-[16px]"><option value="">직접 입력 / 회원 목록 불러오는 중</option></select>
-      </label>
-      <label class="block text-[13px] font-bold">수업 날짜 <input id="coach-quick-date" type="date" required class="mt-1 w-full rounded-xl border border-[#E2E8F0] bg-white p-2 text-[16px]"></label>
-      <div id="coach-quick-composer" class="space-y-2 rounded-xl border border-[#E2E8F0] p-3">
-        <label class="block text-[13px] font-bold">운동
-          <select id="coach-quick-exercise" class="mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]"><option value="">운동 선택</option>${['스쿼트','레그프레스','벤치프레스','랫풀다운','시티드로우','숄더프레스','데드리프트','푸시업','레그컬','레그익스텐션','덤벨프레스','사이드레터럴레이즈'].map(name => '<option value="' + name + '">' + name + '</option>').join('')}<option value="__custom">직접 입력</option></select>
-          <input id="coach-quick-custom" placeholder="운동 이름 입력" class="hidden mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]">
+    <form id="coach-quick-form" class="text-[#111827]">
+      <div class="cq-context">
+        <label>회원
+          <select id="coach-quick-member"><option value="">직접 입력 / 불러오는 중</option></select>
         </label>
-      <div class="flex items-center justify-between text-[13px] font-bold">운동 영상 <span id="coach-quick-video-count" class="font-medium text-[#475569]">0 / 4개</span></div>
-      <div class="grid grid-cols-2 gap-2">
-        <button id="coach-quick-camera-button" type="button" class="tap-scale hero-navy rounded-xl py-3 text-[14px] font-extrabold text-white">바로 촬영하기</button>
-        <button id="coach-quick-album-button" type="button" class="tap-scale rounded-xl border border-[#E2E8F0] bg-white py-3 text-[14px] font-bold">앨범에서 선택</button>
+        <label>수업 날짜 <input id="coach-quick-date" type="date" required></label>
       </div>
-        <div class="grid grid-cols-3 gap-2">
-          <label class="text-[12px] font-bold">중량(kg)<input id="coach-quick-weight" type="number" min="0" max="1200" step="any" inputmode="decimal" placeholder="선택" class="mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]"></label>
-          <label class="text-[12px] font-bold">횟수<select id="coach-quick-reps" class="mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]">${Array.from({length:100},(_,i)=>'<option value="'+(i+1)+'"'+(i===11?' selected':'')+'>'+(i+1)+'회</option>').join('')}</select></label>
-          <label class="text-[12px] font-bold">세트<select id="coach-quick-count" class="mt-1 w-full rounded-lg border border-[#E2E8F0] p-2 text-[16px]">${Array.from({length:30},(_,i)=>'<option value="'+(i+1)+'"'+(i===2?' selected':'')+'>'+(i+1)+'세트</option>').join('')}</select></label>
+      <div id="coach-quick-composer" class="cq-card">
+        <label class="cq-label">운동 선택
+          <select id="coach-quick-exercise"><option value="">운동 선택</option>${['스쿼트','레그프레스','벤치프레스','랫풀다운','시티드로우','숄더프레스','데드리프트','푸시업','레그컬','레그익스텐션','덤벨프레스','사이드레터럴레이즈'].map(name => '<option value="' + name + '">' + name + '</option>').join('')}<option value="__custom">직접 입력</option></select>
+          <input id="coach-quick-custom" placeholder="운동 이름 입력" class="hidden">
+        </label>
+        <div class="cq-section-label">운동 영상 <span id="coach-quick-video-count">0 / 4개</span></div>
+        <div class="cq-camera">
+          <button id="coach-quick-camera-button" type="button" class="tap-scale hero-navy text-white"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg> 바로 촬영하기</button>
+          <button id="coach-quick-album-button" type="button">앨범 선택</button>
         </div>
-        <div class="grid grid-cols-3 gap-2">
-          ${[['weight','중량'],['reps','횟수'],['count','세트']].map(([key,name]) => '<div class="grid grid-cols-2 gap-1"><button type="button" id="coach-quick-'+key+'-minus" aria-label="'+name+' 줄이기" class="rounded-lg bg-[#F1F5F9] py-3 text-[18px] font-bold">−</button><button type="button" id="coach-quick-'+key+'-plus" aria-label="'+name+' 늘리기" class="rounded-lg bg-[#F1F5F9] py-3 text-[18px] font-bold">+</button></div>').join('')}
+        <div class="cq-section-label">운동 수치 <button id="coach-quick-previous" type="button">지난 수치 불러오기</button></div>
+        <div class="cq-steppers">
+          ${[['weight','중량','kg','decimal','0','1200','any','','—'],['reps','횟수','회','numeric','1','100','1','12',''],['count','세트','세트','numeric','1','30','1','3','']].map(([key,name,unit,mode,min,max,step,value,placeholder]) => `
+            <div class="cq-step">
+              <label for="coach-quick-${key}">${name}<small>${unit}</small></label>
+              <button type="button" id="coach-quick-${key}-minus" aria-label="${name} 줄이기">−</button>
+              <input id="coach-quick-${key}" type="number" min="${min}" max="${max}" step="${step}" inputmode="${mode}" value="${value}" placeholder="${placeholder}">
+              <button type="button" id="coach-quick-${key}-plus" aria-label="${name} 늘리기">+</button>
+            </div>`).join('')}
         </div>
-        <button id="coach-quick-previous" type="button" class="w-full rounded-lg border border-[#E2E8F0] py-2 text-[13px] font-bold">최근 운동 수치 불러오기</button>
-        <button id="coach-quick-add" type="button" class="w-full rounded-lg bg-[#F1F5F9] py-2 text-[13px] font-bold">＋ 운동 기록 후 다음 운동</button>
+        <button id="coach-quick-add" type="button" class="cq-add tap-scale">＋ 운동 기록 · 다음 운동</button>
       </div>
-      <label for="coach-quick-text" class="block text-[13px] font-bold">추가한 운동 · 직접 수정 가능</label>
-      <textarea id="coach-quick-text" rows="2" maxlength="3500"
-        class="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-[16px]"
-        placeholder="예: 벤치프레스 40kg 12회 3세트, 랫풀다운 35kg 15회 4세트"></textarea>
-      <p class="text-[11px] text-[#475569]">중량을 비워두면 미입력으로 저장됩니다. 키보드 마이크로 음성 받아쓰거나 문장으로 입력할 수 있어요.</p>
+      <div class="cq-card cq-recorded">
+        <div class="cq-section-label">기록한 운동 <span id="coach-quick-record-count">0개</span></div>
+        <p id="coach-quick-record-preview" aria-live="polite">아직 추가한 운동이 없어요.</p>
+        <details id="coach-quick-manual">
+          <summary>직접 입력 · 수정</summary>
+          <label for="coach-quick-text" class="cq-label">운동 기록 (회원 직접 입력 포함)</label>
+          <textarea id="coach-quick-text" rows="3" maxlength="3500" placeholder="예: 회원명 벤치프레스 40kg 12회 3세트"></textarea>
+          <p class="text-[11px] text-[#475569]">중량을 비우면 미입력으로 저장됩니다. 키보드 음성 받아쓰기도 가능해요.</p>
+        </details>
+      </div>
       <input id="coach-quick-camera" type="file" accept="video/*" capture="environment" class="hidden" aria-label="영상 촬영">
       <input id="coach-quick-video" type="file" multiple accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" class="hidden" aria-label="앨범에서 영상 선택">
       <p id="coach-quick-attachment" aria-live="polite" class="hidden rounded-xl border border-[#DCE5EE] bg-[#F8FAFC] p-3 text-[13px]"></p>
@@ -362,21 +370,24 @@ export function openCoachQuickRegistration(api) {
         <button id="coach-quick-vision" type="button" class="w-full rounded-xl bg-[#EFF6FF] p-3 text-[13px] font-bold text-[#1D4ED8]" disabled>AI가 영상별 운동 종목 추천</button>
         <p id="coach-quick-vision-result" role="status" class="text-[11px] text-[#475569]">AI 추천은 확인용이며 일지는 자동 등록되지 않습니다.</p>
       </div>
-      <button id="coach-quick-review" type="submit" class="tap-scale hero-navy w-full rounded-xl py-3 text-[14px] font-extrabold text-white">수업 종료 · 등록 내용 확인</button>
       <div id="coach-quick-summary" class="hidden space-y-2 rounded-xl bg-[#EFF6FF] p-3 text-[14px]"></div>
-      <button id="coach-quick-save" type="button" class="hidden tap-scale hero-navy w-full rounded-xl py-3 text-[14px] font-extrabold text-white">일지에 등록</button>
-      <div class="flex items-center justify-between gap-2">
-        <p class="text-[11px] text-[#475569]">같은 코치 화면에서 나갔다 돌아와도 임시 기록 유지 · 새로고침 전에 등록하세요.</p>
-        <button id="coach-quick-discard" type="button" class="shrink-0 rounded-lg border border-[#E2E8F0] px-2 py-2 text-[12px] font-bold">초기화</button>
+      <div class="cq-bottom">
+        <p id="coach-quick-status" role="status" class="text-[13px] text-[#475569]"></p>
+        <div class="cq-actions">
+          <button id="coach-quick-discard" type="button">초기화</button>
+          <button id="coach-quick-review" type="submit" class="tap-scale hero-navy text-white">수업 종료 · 내용 확인</button>
+          <button id="coach-quick-save" type="button" class="hidden tap-scale hero-navy text-white">일지에 등록</button>
+        </div>
+        <p class="cq-draft-note">임시 기록 유지 · 새로고침 전 등록</p>
       </div>
-      <p id="coach-quick-status" role="status" class="text-[13px] text-[#475569]"></p>
     </form>
-  `);
+  `, true);
   const form = document.getElementById('coach-quick-form');
   const find = (name) => form.querySelector('#coach-quick-' + name);
   const input = find('text'), fileInput = find('video'), label = find('target-label');
   const cameraInput = find('camera'), cameraButton = find('camera-button'), albumButton = find('album-button'), videoCount = find('video-count');
   const dateInput = find('date'), memberInput = find('member');
+  const manual = find('manual'), recordPreview = find('record-preview'), recordCount = find('record-count');
   const visionPanel=find('vision-panel'),visionConsent=find('vision-consent'),visionButton=find('vision'),visionResult=find('vision-result');
 
   dateInput.value = restored?.date || api.selectedDate || kstDate.format(new Date());
@@ -483,7 +494,7 @@ export function openCoachQuickRegistration(api) {
   }
   add.addEventListener('click', () => {
     if (busy) return;
-    try { if (!addExercise()) setStatus('운동 이름을 먼저 선택해 주세요.'); }
+    try { if (!addExercise()) setStatus('운동 이름을 먼저 선택해 주세요.'); else setStatus('운동을 추가했어요. 다음 운동을 선택해 주세요.'); }
     catch (error) { setStatus(error.message); }
   });
   exercise.addEventListener('change', () => { custom.classList.toggle('hidden', exercise.value !== '__custom'); clearReview(); updateTarget(); remember(); });
@@ -495,6 +506,7 @@ export function openCoachQuickRegistration(api) {
       resetDraft();
     }
     boundMember=memberInput.value;
+    manual.open = !boundMember;
     clearReview();updateTarget();remember();
   });
   function lock(locked) {
@@ -504,6 +516,7 @@ export function openCoachQuickRegistration(api) {
   }
   function clearReview() {
     draft = null;
+    review.classList.remove('hidden');
     summary.classList.add('hidden');
     save.classList.add('hidden');
     setStatus('');
@@ -521,6 +534,9 @@ export function openCoachQuickRegistration(api) {
     visionButton.disabled=busy||!visionConsent.checked||!videoEntries.length;
   }
   function updateTarget() {
+    const lines = input.value.trim().split(/\n/).map(line=>line.trim()).filter(Boolean);
+    recordCount.textContent = lines.length ? lines.length + '줄' : '0개';
+    recordPreview.textContent = lines.join('\n') || '아직 추가한 운동이 없어요.';
     updateVideoControls();
     label.classList.toggle('hidden', !videoEntries.length);
     let parsed;
@@ -639,6 +655,7 @@ export function openCoachQuickRegistration(api) {
   albumButton.addEventListener('click', () => { if (!albumButton.disabled) fileInput.click(); });
   cameraInput.addEventListener('change', () => attachFiles(cameraInput));
   fileInput.addEventListener('change', () => attachFiles(fileInput));
+  manual.open = !boundMember;
   updateTarget();
   if(videoEntries.length){showAttachment(videoEntries.length+'개 임시 첨부 복원');prepareFirst();}
   function renderReview(lesson, entries) {
@@ -674,6 +691,8 @@ export function openCoachQuickRegistration(api) {
     }
     summary.classList.remove('hidden');
     save.classList.remove('hidden');
+    review.classList.add('hidden');
+    summary.scrollIntoView?.({block:'nearest'});
   }
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -734,6 +753,8 @@ export function openCoachQuickRegistration(api) {
       videoEntries = [];
       cueDraft=null;session.value=null;revision++;
       resetVisionReview();
+      review.classList.remove('hidden');
+      updateTarget();
       label.replaceChildren();
       showAttachment(entries.length ? '영상 ' + entries.length + '개 등록 완료' : '');
       api.onSaved(lesson.date);

@@ -6754,7 +6754,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-live-pt');
+          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-compact-pt');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           openCoachQuickRegistration({

@@ -191,3 +191,59 @@ test('quick registration clears stale AI results and consent only when video att
   attach(album,[file('fixture-d.mp4')]);
   assert.equal(result.textContent,help);assert.equal(select(0).value,'');
 });
+
+test('live PT composer steps numbers, maps camera to selected exercise, and restores only the current coach draft', async()=>{
+  const {appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,parseWorkout}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const code=fs.readFileSync('cloudflare-assets/fit-coach-quick-register.mjs','utf8').split('export function openCoachQuickRegistration(api) {')[1];
+  class Control {
+    constructor(value=''){this.value=value;this.checked=false;this.disabled=false;this.children=[];this.style={};this.handlers={};this.validity={valid:true};this.classList={add(){},remove(){},toggle(){}};}
+    addEventListener(name,cb){this.handlers[name]=cb;}
+    dispatchEvent(event){this.handlers[event.type]?.(event);}
+    replaceChildren(...children){this.children=children;}
+    append(...children){this.children.push(...children);}
+    setAttribute(){}
+    querySelectorAll(){return [];}
+  }
+  const sessionDraft={};
+  let answer=false,historyResolve;
+  const api={selectedDate:date,sessionDraft,open(){},members:async()=>({members:['Fixture A','Fixture B'],nativeMembers:['Fixture A','Fixture B']}),validVideo:file=>file.type==='video/mp4',history:()=>new Promise(resolve=>{historyResolve=resolve;})};
+  async function open(){
+    const controls=new Map([['reps',new Control('12')],['count',new Control('3')]]);
+    const get=name=>{if(!controls.has(name))controls.set(name,new Control());return controls.get(name);};
+    const form=new Control();form.isConnected=true;form.querySelector=selector=>get(selector.replace('#coach-quick-',''));
+    vm.runInNewContext('function openCoachQuickRegistration(api) {'+code+'\nopenCoachQuickRegistration(api);',{
+      document:{getElementById:()=>form,createElement:()=>new Control()},option:(label,value)=>({label,value}),
+      appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,parseWorkout,Event:class{constructor(type){this.type=type;}},confirm:()=>answer,api
+    });
+    await new Promise(resolve=>setImmediate(resolve));
+    return {get,form};
+  }
+  let {get,form}=await open();
+  get('member').value='Fixture A';get('member').handlers.change();
+  get('exercise').value='랫풀다운';get('exercise').handlers.change();
+  get('weight-plus').handlers.click();get('weight-plus').handlers.click();get('reps-minus').handlers.click();get('count-plus').handlers.click();
+  assert.equal(get('weight').value,'5');assert.equal(get('reps').value,'11');assert.equal(get('count').value,'4');
+  const stale=get('previous').handlers.click();
+  get('weight-plus').handlers.click();
+  historyResolve({status:'success',previous:{'랫풀다운':{date:'2026-01-01',weight:'40',reps:'8'}}});
+  await stale;assert.equal(get('weight').value,'7.5');
+  const previous=get('previous').handlers.click();
+  historyResolve({status:'success',previous:{'랫풀다운':{date:'2026-01-01',weight:'40',reps:'8'}}});
+  await previous;assert.equal(get('weight').value,'40');assert.equal(get('reps').value,'8');
+  const file={name:'synthetic.mp4',size:100,type:'video/mp4'};
+  get('camera').files=[file];get('camera').handlers.change();
+  assert.equal(sessionDraft.value.videos[0].exercise,'랫풀다운');
+  get('add').handlers.click();
+  assert.equal(get('text').value,'랫풀다운 40kg 8회 4세트');
+  form.isConnected=false;
+  ({get,form}=await open());
+  assert.equal(get('member').value,'Fixture A');assert.equal(get('text').value,'랫풀다운 40kg 8회 4세트');
+  assert.equal(get('video-count').textContent,'1 / 4개');
+  get('member').value='Fixture B';get('member').handlers.change();
+  assert.equal(get('member').value,'Fixture A');assert.equal(sessionDraft.value.videos.length,1);
+  answer=true;get('member').value='Fixture B';get('member').handlers.change();
+  assert.equal(get('text').value,'');assert.equal(sessionDraft.value.videos.length,0);
+  assert.equal(sessionDraft.value.member,'Fixture B');
+  api.sessionDraft={};form.isConnected=false;({get}=await open());
+  assert.equal(get('text').value,'');assert.equal(get('video-count').textContent,'0 / 4개');
+});

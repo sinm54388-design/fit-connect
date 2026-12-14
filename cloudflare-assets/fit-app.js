@@ -4262,8 +4262,10 @@
 
     // --- Coach Modals (Unified One-Stop Detail & Immediate Reply Sheet) ---
     let coachLoginVersion = 0;
+    let coachQuickSession = {};
     async function enterCoachWithPassword(pw, isAuto) {
       const version = ++coachLoginVersion;
+      coachQuickSession = {};
       const date = state.selectedDate;
       const isCurrentLogin = () => version === coachLoginVersion;
       if (isLiveOrigin) {
@@ -5102,6 +5104,7 @@
 
         document.getElementById('btn-coach-logout').addEventListener('click', async () => {
           coachLoginVersion++;
+          coachQuickSession = {};
           try { await postRecords({action:'coachLogout'}); } catch {}
           state.trainerPassword = '';
           try {
@@ -6125,7 +6128,7 @@
               </button>
               <button type="button" id="coach-quick-registration"
                 class="tap-scale flex w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm text-[#1E3A8A]">
-                <span class="text-[14px] font-extrabold">수업 일지 빠른 등록</span>
+                <span class="text-[14px] font-extrabold">수업 중 빠른 기록</span>
                 <span class="text-[11px] font-bold text-[#475569]">열기</span>
               </button>
             ` : ''}
@@ -6751,11 +6754,17 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-vision-reset');
+          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261214-live-pt');
           requireCoach();
+          if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           openCoachQuickRegistration({
             selectedDate: state.selectedDate,
+            sessionDraft: coachQuickSession,
             open: openModal,
+            async history(member,date) {
+              requireCoach();
+              return postRecords({action:'workoutHistory',member,date,month:date.slice(0,7),password:state.trainerPassword});
+            },
             async members(date) {
               requireCoach();
               return postRecords({ action: 'listMembersFast', date, password: state.trainerPassword });

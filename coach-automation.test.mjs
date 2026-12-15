@@ -277,6 +277,10 @@ test('quick registration merges repeated set blocks without losing sets or video
   const second=add(first,'데드리프트','40','20','2');
   assert.equal(second,'데드리프트 20kg 20회 2세트 / 40kg 20회 2세트');
   assert.equal(add(first+'\n스쿼트 10kg 12회 1세트\n데드 리프트 40kg 20회 2세트','데드리프트','50','10','1'),'데드리프트 20kg 20회 2세트 / 40kg 20회 2세트 / 50kg 10회 1세트\n스쿼트 10kg 12회 1세트');
+  const manual=first+'; 스쿼트 10kg 12회 1세트';
+  const appended=add(manual,'데드리프트','40','20','2');
+  assert.equal(appended,manual+'\n데드리프트 40kg 20회 2세트');
+  assert.deepEqual(parse(appended).exercises.map(item=>[item.name,item.sets.length]),[['데드리프트',4],['스쿼트',1]]);
   const lesson=parse(first+'\n데드리프트 40kg 20회 2세트');
   assert.deepEqual(lesson.exercises,parse(second).exercises);
   assert.deepEqual(lesson.exercises[0].sets.map(x=>[x.weight_kg,x.reps]),[[20,20],[20,20],[40,20],[40,20]]);

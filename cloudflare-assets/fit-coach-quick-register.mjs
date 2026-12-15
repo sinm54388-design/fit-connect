@@ -285,7 +285,12 @@ export function appendQuickExercise(text, name, kg, reps, count) {
     const normalized = lines[index].normalize('NFKC').trim();
     const first = normalized.search(statStart);
     if (first > 0 && compact(normalized.slice(0, first)) === compact(name)) {
-      matching.push({ index, stats: normalized.slice(first).trim() });
+      const stats = normalized.slice(first).trim();
+      // Manual input may contain multiple exercises on one line. Only append
+      // to a standalone, valid set block; the parser handles mixed clauses.
+      try { for (const entry of stats.split('/')) parseSets(entry, name); }
+      catch { continue; }
+      matching.push({ index, stats });
     }
   }
   if (!matching.length) return [text.trimEnd(), newLine].filter(Boolean).join('\n');

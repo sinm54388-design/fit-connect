@@ -1391,7 +1391,7 @@ test('video upload reuses preparation started before save and reports transfer s
       return { ok: true };
     }
   });
-  const job = { date: '2026-11-25', prepared: Promise.resolve({ file: prepared }), onPrepared: async()=>{assert.equal(job.file,prepared);assert.equal(job.id,'test-video');calls.push('persist');} };
+  const job = { date: '2026-11-25', id:'test-video', preserveQuality:true, prepared: Promise.resolve({ file: prepared }), onPrepared: async()=>{assert.equal(job.file,prepared);assert.equal(job.id,'test-video');calls.push('persist');} };
   assert.equal(await upload(original, '테스트회원', '', '스쿼트', undefined, job), 'direct:test-video');
   assert.deepEqual(calls, ['persist', 'directVideoBegin', 'transfer', 'directVideoFinish']);
   assert.equal(job.timing.originalBytes, original.size);

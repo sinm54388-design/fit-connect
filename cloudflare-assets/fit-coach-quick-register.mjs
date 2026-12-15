@@ -410,7 +410,12 @@ export async function loadQuickWorkspace(session) {
     const saved = await quickDbOperation('readonly', store => store.get(quickDraftKey));
     if (saved?.version === 1 && Date.now() - saved.updated <= quickDraftLifetime) {
       session.value = saved.draft; session.recents = saved.recents || [];
-      if (saved.pending) session.pending = {...saved.pending, status:'전송이 중단됐어요. 이어서 등록을 눌러 주세요.'};
+      if (saved.pending) {
+        for (const entry of saved.pending.entries || []) {
+          if (entry.upload?.id) entry.upload.restored = true;
+        }
+        session.pending = {...saved.pending, status:'전송이 중단됐어요. 이어서 등록을 눌러 주세요.'};
+      }
     } else if(saved) {await quickDbOperation('readwrite',store=>store.delete(quickDraftKey));}
     session.diskState = 'ready';
   } catch { session.diskState = 'error'; }

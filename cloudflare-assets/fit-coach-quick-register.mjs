@@ -1025,9 +1025,13 @@ export function openCoachQuickRegistration(api) {
     const job=session.pending;
     pendingPanel.classList.toggle('hidden',!job);
     pendingStatus.textContent=job ? job.lesson.member+' · '+job.lesson.date+' · '+(job.status||'등록 대기') : '';
-    retry.classList.toggle('hidden',!job||!!job.running);
-    retry.disabled=busy||!!job?.running;
-    discardPending.classList.toggle('hidden',!job||!!job.running);discardPending.disabled=retry.disabled;
+    const canRetry=!!job&&!job.running;
+    retry.classList.toggle('hidden',!canRetry);
+    retry.style.display=canRetry?'':'none';
+    retry.disabled=busy||!canRetry;
+    discardPending.classList.toggle('hidden',!canRetry);
+    discardPending.style.display=canRetry?'':'none';
+    discardPending.disabled=retry.disabled;
     if (!job && session.lastResult) { pendingPanel.classList.remove('hidden');pendingStatus.textContent=session.lastResult; }
   }
   session.notify=renderPending;

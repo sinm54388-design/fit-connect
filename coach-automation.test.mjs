@@ -348,7 +348,7 @@ test('quick workspace snapshots only cloneable data and retain pending target an
   const session={recents:['스쿼트'],value:{member:'New',date,text:'데드리프트 20kg 10회 2세트',videos:[]},pending:{lesson:{member:'Old',date,exercises:[]},entries:[entry],running:true}};
   const snap=structuredClone(quickWorkspaceSnapshot(session));
   assert.equal(snap.draft.member,'New');assert.equal(snap.pending.lesson.member,'Old');
-  assert.equal(snap.pending.entries[0].upload.id,'retry-id');assert.equal(snap.pending.entries[0].upload.file.name,'prepared.mp4');assert.equal(snap.pending.entries[0].file.size,file.size);
+  assert.equal(snap.pending.entries[0].upload.id,'retry-id');assert.equal(await snap.pending.entries[0].upload.file.text(),'prepared');assert.equal(snap.pending.entries[0].upload.file.type,'video/mp4');assert.equal(snap.pending.entries[0].file.size,file.size);
   assert.equal(snap.pending.entries[0].preserveQuality,true);assert.equal(snap.pending.entries[0].preparation,undefined);
   assert.equal(snap.pending.running,undefined);assert.equal(snap.pending.entries[0].upload.onStage,undefined);
 });

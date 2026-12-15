@@ -1771,3 +1771,30 @@ test('member video library immediately shows three latest uploads while preservi
   run("state.memberVideoView={part:'recent',videoLimit:3}");
   assert.match(run('renderMemberVideoLibrary()'),/data-dvid="direct:b"/);
 });
+
+
+test('direct capture requests HD, prioritizes MP4, and preserves camera quality through preparation and upload', async () => {
+  const {quickCameraConstraints,quickCameraOptions,prepareQuickVideo} = await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  assert.equal(quickCameraConstraints.video.width.ideal,1920);
+  assert.equal(quickCameraConstraints.video.height.ideal,1080);
+  assert.equal(quickCameraConstraints.video.facingMode.ideal,'environment');
+  assert.equal(quickCameraConstraints.audio,true);
+  const mp4={isTypeSupported:type=>type.startsWith('video/mp4')};
+  assert.match(quickCameraOptions(mp4,1080,1920).mimeType,/^video\/mp4/);
+  assert.equal(quickCameraOptions(mp4,1080,1920).videoBitsPerSecond,8_000_000);
+  assert.equal(quickCameraOptions(mp4,1280,720).videoBitsPerSecond,5_000_000);
+  const webm={isTypeSupported:type=>type.startsWith('video/webm')};
+  assert.match(quickCameraOptions(webm,1920,1080).mimeType,/^video\/webm/);
+  const file={type:'video/mp4',size:48_000_000};
+  const start=source.indexOf('async function prepareDirectVideo('),end=source.indexOf('async function uploadDirectVideoFile(',start);
+  const prepare=vm.runInNewContext(source.slice(start,end)+'\nprepareDirectVideo',{
+    normalizeVideoMime:f=>f.type, VideoEncoder:class{},VideoDecoder:class{}
+  });
+  const timing={};
+  assert.equal(await prepare(file,()=>{},timing,undefined,true),file);
+  assert.equal(timing.optimization,'capture-original');
+  const result=await prepareQuickVideo(file,{prepare:async(f,_signal,_report,preserve)=>{
+    assert.equal(preserve,true);return {file:f,optimization:'capture-original'};
+  }},new AbortController(),()=>{},()=>{},true);
+  assert.equal(result.file,file);
+});

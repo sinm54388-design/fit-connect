@@ -237,7 +237,7 @@ export async function saveCoachBatch(lesson, entries, api) {
   return { alreadySaved };
 }
 
-export async function prepareQuickVideo(file, api, controller, onProgress, onReady) {
+export async function prepareQuickVideo(file, api, controller, onProgress, onReady, preserveQuality = false) {
   let timer;
   let finished = false;
   try {
@@ -249,7 +249,7 @@ export async function prepareQuickVideo(file, api, controller, onProgress, onRea
     });
     const job = Promise.resolve().then(() => api.prepare(file, controller.signal, (stage, percent) => {
       if (!finished && !controller.signal.aborted) onProgress(stage, percent);
-    })).catch(() => ({ file, optimization: 'error' }));
+    }, preserveQuality)).catch(() => ({ file, optimization: 'error' }));
     const result = await Promise.race([job, fallback]);
     finished = true;
     if (!controller.signal.aborted || result.optimization === 'deadline') onReady(result);
@@ -346,6 +346,20 @@ export function approvedVisionSuggestion(suggestion,choices,used){
 
 function option(label, value) { return new Option(label, value); }
 
+// Capture at the camera's HD resolution rather than relying on the iOS file
+// picker's opaque capture/transcode preset. No canvas resizing or second encode.
+export const quickCameraConstraints = {
+  video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } },
+  audio: true
+};
+export function quickCameraOptions(Recorder, width, height) {
+  const mimeType = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
+    .find(type => Recorder.isTypeSupported(type));
+  return { ...(mimeType ? { mimeType } : {}),
+    videoBitsPerSecond: Math.min(width, height) >= 1080 ? 8_000_000 : 5_000_000,
+    audioBitsPerSecond: 128_000 };
+}
+
 export function openCoachQuickRegistration(api) {
   const session = api.sessionDraft || {};
   if (session.busy) return;
@@ -368,6 +382,15 @@ export function openCoachQuickRegistration(api) {
           <button id="coach-quick-camera-button" type="button" class="tap-scale hero-navy text-white"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg> 바로 촬영하기</button>
           <button id="coach-quick-album-button" type="button">앨범 선택</button>
         </div>
+        <dialog id="coach-quick-capture-panel" style="position:fixed;inset:0;margin:auto;width:min(94vw,780px);max-height:94dvh;padding:14px;border:0;border-radius:16px;background:#fff;color:#172b46;overflow:auto">
+          <p id="coach-quick-capture-status" role="status" class="text-[14px] font-bold">카메라 연결 중…</p>
+          <video id="coach-quick-capture-preview" autoplay muted playsinline style="display:block;width:100%;height:auto;max-height:64dvh;object-fit:contain;background:#111827;border-radius:12px;margin:8px 0"></video>
+          <div class="cq-camera">
+            <button id="coach-quick-capture-record" type="button" class="hero-navy text-white" disabled>촬영 시작</button>
+            <button id="coach-quick-capture-cancel" type="button">취소</button>
+          </div>
+          <button id="coach-quick-capture-fallback" type="button" class="w-full text-[13px] font-bold p-3">기기 기본 카메라 사용</button>
+        </dialog>
         <div class="cq-section-label">운동 수치 <button id="coach-quick-previous" type="button">지난 수치 불러오기</button></div>
         <div class="cq-steppers">
           ${[['weight','중량','kg','decimal','0','1200','any','','—'],['reps','횟수','회','numeric','1','100','1','12',''],['count','세트','세트','numeric','1','30','1','3','']].map(([key,name,unit,mode,min,max,step,value,placeholder]) => `
@@ -654,20 +677,24 @@ export function openCoachQuickRegistration(api) {
       if (busy && videoEntries[0] === first) first.upload?.onStage(stage, percent);
     }, result => {
       if (videoEntries[0] !== first) return;
-      const compressed = result.file.size < first.file.size;
+      const compressed = !first.preserveQuality && result.file.size < first.file.size;
       showAttachment(videoEntries.length + '개 첨부 완료 · ' + (compressed ? '첫 영상 압축 완료' : '원본 전송 준비 완료') + ' · 등록 내용 확인 후 전송');
-    });
+    }, first.preserveQuality);
   }
   function attachFiles(source) {
     const files = Array.from(source.files || []);
     source.value = '';
+    attachVideoFiles(files, source === cameraInput);
+  }
+  function attachVideoFiles(files, captured = false) {
     if (busy || !files.length) return;
     try {
       const offset=videoEntries.length;
       videoEntries = appendQuickVideos(videoEntries, files, api.validVideo);
       // A single clip captured from the current exercise belongs to that explicitly selected exercise.
       const target=currentName();
-      if(source===cameraInput && files.length===1 && target && !videoEntries.slice(0,offset).some(entry=>entry.exercise===target)){
+      if (captured) for (const entry of videoEntries.slice(offset)) entry.preserveQuality = true;
+      if(captured && files.length===1 && target && !videoEntries.slice(0,offset).some(entry=>entry.exercise===target)){
         videoEntries[offset].exercise=target;
       }
       resetVisionReview();
@@ -680,7 +707,98 @@ export function openCoachQuickRegistration(api) {
       setStatus(error.message + ' 기존 첨부는 유지했어요.');
     }
   }
-  cameraButton.addEventListener('click', () => { if (!cameraButton.disabled) cameraInput.click(); });
+  // Keep native capture as a deliberate fallback (permissions, older Safari,
+  // unsupported recorder); preserve those files too.
+  async function startCamera() {
+    const panel = find('capture-panel'), preview = find('capture-preview'), status = find('capture-status');
+    const record = find('capture-record'), cancel = find('capture-cancel'), fallback = find('capture-fallback');
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined' || !panel.showModal) {
+      cameraInput.click(); return;
+    }
+    let stream, recorder, chunks = [], bytes = 0, ended = false, discarded = false, limitTimer;
+    const stopTracks = () => { stream?.getTracks().forEach(track => track.stop()); };
+    const finish = () => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(limitTimer);
+      window.removeEventListener('pagehide', abandon);
+      document.removeEventListener('visibilitychange', hidden);
+      stopTracks(); preview.srcObject = null;
+      if (panel.open) panel.close();
+      lock(false);
+    };
+    const abandon = () => {
+      discarded = true;
+      if (recorder?.state === 'recording') recorder.stop();
+      finish();
+    };
+    const stop = () => {
+      if (recorder?.state === 'recording') {
+        record.disabled = true; cancel.disabled = true;
+        status.textContent = '촬영 영상 저장 중…'; recorder.stop();
+      }
+    };
+    const hidden = () => { if (document.hidden) { if (recorder?.state === 'recording') stop(); else if (!recorder) abandon(); } };
+    lock(true);
+    record.disabled = true; cancel.disabled = false; fallback.disabled = false;
+    record.textContent = '촬영 시작'; status.textContent = '카메라 연결 중…';
+    panel.showModal();
+    window.addEventListener('pagehide', abandon);
+    document.addEventListener('visibilitychange', hidden);
+    panel.oncancel = event => { event.preventDefault(); if (!recorder) abandon(); };
+    cancel.onclick = () => { if (!recorder || confirm('현재 촬영 중인 영상만 취소할까요?')) abandon(); };
+    fallback.onclick = () => { if (!recorder) { abandon(); cameraInput.click(); } };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(quickCameraConstraints);
+      if (ended || !form.isConnected) { stopTracks(); finish(); return; }
+      preview.srcObject = stream;
+      await preview.play();
+      if (ended) return;
+      const track = stream.getVideoTracks()[0];
+      const settings = track.getSettings();
+      const width = settings.width || preview.videoWidth, height = settings.height || preview.videoHeight;
+      if (!width || !height) throw new Error('해상도 확인 실패');
+      status.textContent = '촬영 해상도 ' + width + ' × ' + height + (Math.min(width,height) < 720 ? ' · 화질이 낮아요. 기본 카메라 또는 앨범을 권장해요.' : ' · 원본 화질 유지');
+      record.disabled = false;
+      record.onclick = () => {
+        if (ended) return;
+        if (recorder) { stop(); return; }
+        try {
+          recorder = new MediaRecorder(stream, quickCameraOptions(MediaRecorder, width, height));
+          recorder.ondataavailable = event => {
+            if (event.data.size) { chunks.push(event.data); bytes += event.data.size; }
+            if (bytes >= 88_000_000) stop();
+          };
+          recorder.onerror = () => { abandon(); setStatus('촬영에 실패했어요. 기본 카메라 또는 앨범으로 다시 시도해 주세요.'); };
+          recorder.onstop = () => {
+            const mime = (recorder.mimeType || chunks[0]?.type || '').split(';')[0].toLowerCase();
+            const file = new File(chunks, '촬영-' + Date.now() + (mime === 'video/mp4' ? '.mp4' : '.webm'), { type: mime });
+            finish();
+            if (discarded || !form.isConnected) return;
+            if (!['video/mp4','video/webm'].includes(mime) || !file.size || file.size > 100_000_000) {
+              setStatus('촬영 영상을 저장하지 못했어요. 100MB 이하로 다시 촬영하거나 앨범을 이용해 주세요.'); return;
+            }
+            attachVideoFiles([file], true);
+          };
+          recorder.start(500);
+          // Keep the file below the existing 100MB upload limit even when
+          // an encoder delivers infrequent chunks (notably mobile Safari).
+          limitTimer = setTimeout(stop, 85_000);
+          record.textContent = '촬영 종료 · 첨부';
+          fallback.disabled = true;
+          status.textContent = '촬영 중 · ' + width + ' × ' + height + ' · 최대 85초 / 100MB';
+        } catch {
+          abandon(); setStatus('이 기기에서 고화질 촬영을 시작하지 못했어요. 기본 카메라 또는 앨범을 이용해 주세요.');
+        }
+      };
+      track.addEventListener('ended', () => { if (recorder) stop(); else abandon(); }, { once: true });
+    } catch {
+      stopTracks();
+      if (ended) return;
+      status.textContent = '카메라를 사용할 수 없어요. 권한을 확인하거나 기기 기본 카메라를 사용해 주세요.';
+    }
+  }
+  cameraButton.addEventListener('click', () => { if (!cameraButton.disabled) void startCamera(); });
   albumButton.addEventListener('click', () => { if (!albumButton.disabled) fileInput.click(); });
   cameraInput.addEventListener('change', () => attachFiles(cameraInput));
   fileInput.addEventListener('change', () => attachFiles(fileInput));
@@ -745,7 +863,7 @@ export function openCoachQuickRegistration(api) {
         const onStage = (name, percentage) => setStatus('영상 ' + (index + 1) + '/' + videoEntries.length + ' · ' + name + (Number.isFinite(percentage) ? ' · ' + percentage + '%' : ''));
         const context = JSON.stringify([lesson.member, lesson.date, lesson.exercises, entry.exercise]);
         if (entry.context !== context) {
-          entry.upload = { onStage, ...(entry.preparation ? { prepared: entry.preparation.promise } : {}) };
+          entry.upload = { onStage, preserveQuality: !!entry.preserveQuality, ...(entry.preparation ? { prepared: entry.preparation.promise } : {}) };
           entry.context = context;
         }
         entry.upload.onStage = onStage;
@@ -793,3 +911,4 @@ export function openCoachQuickRegistration(api) {
     }
   });
 }
+

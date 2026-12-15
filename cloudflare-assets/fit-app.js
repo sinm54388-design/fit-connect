@@ -5106,7 +5106,7 @@
         document.getElementById('btn-coach-logout').addEventListener('click', async () => {
           if(coachQuickSession.busy||coachQuickSession.pending?.running){showToast('일지 처리 또는 영상 전송이 끝난 뒤 로그아웃해 주세요.');return;}
           try {
-            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261215-quick-workspace');
+            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261215-quick-workspace-visibility');
             await loadQuickWorkspace(coachQuickSession);
             if((coachQuickSession.value||coachQuickSession.pending)&&!confirm('로그아웃하면 이 기기의 미등록 임시 일지와 영상이 삭제됩니다. 계속할까요?'))return;
             if(!await clearQuickWorkspace(coachQuickSession)){if(!confirm('기기 임시 기록을 지우지 못했어요. 그래도 로그아웃할까요? 다른 사람과 공유하는 기기라면 브라우저 사이트 데이터도 삭제해 주세요.'))return;coachQuickSession.revoked=true;coachQuickSession.releaseWorkspace?.();}
@@ -6763,7 +6763,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261215-quick-workspace');
+          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261215-quick-workspace-visibility');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           const workspace=coachQuickSession;

@@ -352,3 +352,16 @@ test('quick workspace snapshots only cloneable data and retain pending target an
   assert.equal(snap.pending.entries[0].preserveQuality,true);assert.equal(snap.pending.entries[0].preparation,undefined);
   assert.equal(snap.pending.running,undefined);assert.equal(snap.pending.entries[0].upload.onStage,undefined);
 });
+
+test('quick queue retry and discard controls only display for interrupted jobs',()=>{
+  const source=fs.readFileSync('cloudflare-assets/fit-coach-quick-register.mjs','utf8');
+  const start=source.indexOf('  function renderPending() {');
+  const end=source.indexOf('  session.notify=renderPending;',start);
+  const control=()=>({style:{},classList:{toggle(){},remove(){}},disabled:false});
+  const retry=control(),discardPending=control(),pendingPanel=control(),pendingStatus={};
+  const session={pending:{lesson:{member:'QA',date},running:true}};
+  const render=vm.runInNewContext(source.slice(start,end)+'\nrenderPending',{session,retry,discardPending,pendingPanel,pendingStatus,busy:false});
+  render();assert.equal(retry.style.display,'none');assert.equal(retry.disabled,true);
+  session.pending.running=false;render();assert.equal(retry.style.display,'');assert.equal(discardPending.style.display,'');assert.equal(retry.disabled,false);
+  session.pending=null;session.lastResult='완료';render();assert.equal(retry.style.display,'none');assert.equal(discardPending.style.display,'none');assert.equal(pendingStatus.textContent,'완료');
+});

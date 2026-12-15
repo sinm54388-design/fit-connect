@@ -5752,10 +5752,15 @@
                   const isHw = r.routineType === 'homework';
                   const done = isRoutineDone(r);
                   const libMatch = state.exerciseLibrary?.[normKey(r.name)];
+                  const ownVideoId = r.videoId || r.demoKey || '';
+                  const ownVideoUrl = r.videoUrl || '';
+                  const matchingVideo = (state.directVideos || []).filter(v => v.id && (!v.state || v.state === 'ready') && [v.name, v.question].some(n => n && normKey(n) === normKey(r.name))).sort((a,b) => (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0))[0];
+                  const guideVideoId = ownVideoId || (!ownVideoUrl && (matchingVideo?.id || libMatch?.videoId)) || '';
+                  const guideVideoUrl = ownVideoUrl || (!guideVideoId && libMatch?.videoUrl) || '';
                   const showPrevBadge = libMatch && libMatch.lastWeight && libMatch.lastDate && libMatch.lastDate < state.selectedDate;
                   return `
                     <div class="p-3.5 rounded-2xl bg-[#F4F6F9] flex items-start justify-between gap-2">
-                      <button type="button" data-gtitle="${escapeHtml(r.name || '운동')}" data-gnote="${escapeHtml(r.note || libMatch?.note || '')}" data-gvid="${escapeHtml(r.videoUrl || libMatch?.videoUrl || '')}" data-gvidid="${escapeHtml(r.videoId || r.demoKey || libMatch?.videoId || '')}" class="routine-guide-btn tap-scale flex-1 min-w-0 text-left">
+                      <button type="button" data-gtitle="${escapeHtml(r.name || '운동')}" data-gnote="${escapeHtml(r.note || libMatch?.note || '')}" data-gvid="${escapeHtml(guideVideoUrl)}" data-gvidid="${escapeHtml(guideVideoId)}" class="routine-guide-btn tap-scale flex-1 min-w-0 text-left">
                         <div class="flex items-center gap-1.5 flex-wrap">
                           <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isHw ? 'bg-[#F0FDFA] text-[#0F766E]' : 'bg-[#EFF6FF] text-[#1D4ED8]'}">${isHw ? '개인운동' : 'PT 수업'}</span>
                           <p class="text-[14px] font-bold text-[#111827]">${String(i + 1).padStart(2, '0')}. ${escapeHtml(r.name || '운동')}</p>
@@ -5763,7 +5768,7 @@
                         ${showPrevBadge ? `<p class="text-[11px] font-bold text-[#0F766E] mt-1">📌 직전 참고: ${escapeHtml(libMatch.lastWeight)}kg${libMatch.lastReps ? '×' + escapeHtml(libMatch.lastReps) + '회' : ''} (${escapeHtml(libMatch.lastDate.slice(5))})</p>` : ''}
                         <p class="text-[12px] font-semibold text-[#475569] mt-1">${escapeHtml(r.weight||r.setDetails?.[0]?.weight||'—')}kg · ${escapeHtml(r.reps||r.setDetails?.[0]?.reps||'12')}회 · ${Math.max(1,Number(r.sets)||r.completedSets?.length||3)}세트</p>
                         ${String(r.note || '').trim() ? `<div class="mt-2 rounded-xl bg-[#EFF6FF] p-2.5"><span class="text-[11px] font-bold text-[#1D4ED8]">코치 핵심 큐잉</span><p class="text-[13px] font-semibold text-[#111827] mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(r.note)}</p></div>` : ''}
-                        ${r.note || r.videoUrl || r.videoId || r.demoKey || libMatch?.videoId || libMatch?.videoUrl ? '<span class="inline-block mt-1.5 text-[11px] font-bold text-[#1D4ED8]">자세 · 영상 보기 ›</span>' : ''}
+                        ${guideVideoId || guideVideoUrl ? '<span class="inline-block mt-1.5 text-[11px] font-bold text-[#1D4ED8]">자세 · 영상 보기 ›</span>' : '<span class="inline-block mt-1.5 text-[11px] font-bold text-[#1D4ED8]">자세 보기 ›</span>'}
                       </button>
                       ${isHw ? `
                       <div class="shrink-0 mt-1 flex flex-col gap-1.5">

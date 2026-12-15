@@ -82,8 +82,27 @@ export async function compressIfWorthwhile(file, signal, onProgress, bytesPerSec
   }
 }
 
-// Lossless compatibility pass: MOV/QuickTime AVC + AAC are already encoded
-// suitably for Safari; remux into fast-start MP4 without decoding/re-encoding.
+// Camera MediaRecorder often produces fragmented MP4 (empty duration/sample tables).
+// A standard fast-start MP4 keeps the same encoded samples and puts the complete
+// index at the front. Leave regular fast-start files unchanged.
+async function isFlatFastStart(file) {
+  let offset = 0, foundMoov = false;
+  for (let n = 0; n < 64 && offset + 8 <= file.size; n++) {
+    const bytes = await file.slice(offset, offset + 16).arrayBuffer();
+    const view = new DataView(bytes);
+    let size = view.getUint32(0);
+    const type = String.fromCharCode(...new Uint8Array(bytes, 4, 4));
+    if (size === 1) { if (bytes.byteLength < 16) return false; size = Number(view.getBigUint64(8)); }
+    if (size === 0) size = file.size - offset;
+    if (!Number.isSafeInteger(size) || size < 8 || offset + size > file.size) return false;
+    if (type === 'moof') return false;
+    if (type === 'moov') foundMoov = true;
+    if (type === 'mdat') return foundMoov;
+    offset += size;
+  }
+  return false;
+}
+// Compatible MOV and camera MP4: repackage only, never transcode.
 export async function remuxCompatibleMov(file, signal, onProgress = () => {}) {
   const input = new Input({ formats: [QTFF, MP4], source: new BlobSource(file) });
   let conversion;
@@ -91,9 +110,13 @@ export async function remuxCompatibleMov(file, signal, onProgress = () => {}) {
   signal.addEventListener('abort', cancel, { once: true });
   try {
     signal.throwIfAborted();
-    const [video, videos, audios, duration] = await Promise.all([
-      input.getPrimaryVideoTrack(), input.getVideoTracks(), input.getAudioTracks(), input.getDurationFromMetadata()
+    if (file.type === 'video/mp4' && await isFlatFastStart(file)) return file;
+    const [video, videos, audios] = await Promise.all([
+      input.getPrimaryVideoTrack(), input.getVideoTracks(), input.getAudioTracks()
     ]);
+    const metadataDuration = await input.getDurationFromMetadata();
+    const duration = Number.isFinite(metadataDuration) && metadataDuration > 0
+      ? metadataDuration : await input.computeDuration();
     if (!video || videos.length !== 1 || !Number.isFinite(duration) || duration <= 0 ||
         await video.getCodec() !== 'avc' || await video.hasHighDynamicRange() ||
         !(await Promise.all(audios.map(track => track.getCodec()))).every(codec => codec === 'aac')) return file;

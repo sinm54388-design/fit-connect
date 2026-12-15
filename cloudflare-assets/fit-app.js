@@ -6881,7 +6881,18 @@
     document.getElementById('fab-water').addEventListener('click', () => { state.fabOpen = false; addWaterCup(250); });
     document.getElementById('fab-memo').addEventListener('click', () => { state.fabOpen = false; state.memberTab = 'feedback'; renderAll(); });
 
-    document.getElementById('modal-close').addEventListener('click', closeModal);
-    document.getElementById('modal-backdrop').addEventListener('click', e => { if (e.target.id === 'modal-backdrop') closeModal(); });
+    // The live PT draft is a workspace, not a dismissible bottom sheet.
+    document.getElementById('modal-close').addEventListener('click', () => {
+      if (document.getElementById('coach-quick-form') && coachQuickSession.busy) {
+        showToast('운동 일지 처리 중이에요. 완료 후 닫아 주세요.');
+        return;
+      }
+      closeModal();
+    });
+    document.getElementById('modal-backdrop').addEventListener('click', e => {
+      if (e.target !== e.currentTarget) return;
+      if (e.currentTarget.querySelector('#coach-quick-form')) return;
+      closeModal();
+    });
 
     initLiveMemberData();

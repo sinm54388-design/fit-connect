@@ -1340,7 +1340,7 @@
         try {
           const timeout = new Promise(resolve => { timer = setTimeout(() => {
             controller.abort(); resolve(file);
-          }, preserveQuality ? 2400 : 1800); });
+          }, preserveQuality ? Math.min(12000, Math.max(5000, Math.ceil(file.size / 4000000) * 1000)) : 1800); });
           report('영상 호환성 확인 중', 0);
           const converted = await Promise.race([timeout, import('/fit-video-encode.mjs?v=5')
             .then(({ remuxCompatibleMov }) => remuxCompatibleMov(file, controller.signal, percent => {

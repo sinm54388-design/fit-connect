@@ -193,7 +193,7 @@ test('quick registration clears stale AI results and consent only when video att
 });
 
 test('live PT composer steps numbers, maps camera to selected exercise, and restores only the current coach draft', async()=>{
-  const {appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,parseWorkout}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const {appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,appendQuickExercise,parseWorkout}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
   const code=fs.readFileSync('cloudflare-assets/fit-coach-quick-register.mjs','utf8').split('export function openCoachQuickRegistration(api) {')[1];
   class Control {
     constructor(value=''){this.value=value;this.checked=false;this.disabled=false;this.children=[];this.style={};this.handlers={};this.validity={valid:true};this.classList={add(){},remove(){},toggle(){}};}
@@ -213,7 +213,7 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
     const form=new Control();form.isConnected=true;form.querySelector=selector=>get(selector.replace('#coach-quick-',''));
     vm.runInNewContext('function openCoachQuickRegistration(api) {'+code+'\nopenCoachQuickRegistration(api);',{
       document:{getElementById:()=>form,createElement:()=>new Control()},option:(label,value)=>({label,value}),
-      appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,parseWorkout,Event:class{constructor(type){this.type=type;}},confirm:()=>answer,api
+      appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,appendQuickExercise,parseWorkout,Event:class{constructor(type){this.type=type;}},confirm:()=>answer,api
     });
     await new Promise(resolve=>setImmediate(resolve));
     return {get,form};
@@ -242,6 +242,18 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
   assert.equal(get('text').value,'랫풀다운 40kg 8회 4세트');
   assert.equal(get('record-preview').textContent,'랫풀다운 40kg 8회 4세트');
   assert.equal(get('record-count').textContent,'1줄');
+  get('exercise').value='랫풀다운';get('exercise').handlers.change();
+  get('weight').value='22.5';get('reps').value='20';get('count').value='2';
+  get('add').handlers.click();
+  assert.equal(get('text').value,'랫풀다운 40kg 8회 4세트 / 22.5kg 20회 2세트');
+  assert.equal(get('record-preview').textContent,get('text').value);
+  assert.equal(get('record-count').textContent,'1줄');
+  assert.equal(sessionDraft.value.videos[0].exercise,'랫풀다운');
+  const select=get('target-label').children[0].children.find(item=>item instanceof Control && item.value==='랫풀다운');
+  assert.ok(select);
+  assert.deepEqual(select.children.map(x=>x.value),['','랫풀다운']);
+  get('text').value='랫풀다운 40kg 8회 4세트';
+  get('text').handlers.input();
   form.isConnected=false;
   ({get,form}=await open());
   assert.equal(get('member').value,'Fixture A');assert.equal(get('text').value,'랫풀다운 40kg 8회 4세트');
@@ -255,4 +267,28 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
   assert.equal(sessionDraft.value.member,'Fixture B');
   api.sessionDraft={};form.isConnected=false;({get}=await open());
   assert.equal(get('text').value,'');assert.equal(get('video-count').textContent,'0 / 4개');
+});
+
+test('quick registration merges repeated set blocks without losing sets or video links', async()=>{
+  const {appendQuickExercise,parseWorkout,validateVideoTargets,saveCoachBatch}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const add=(text,name,kg,reps,count)=>appendQuickExercise(text,name,kg,reps,count);
+  const parse=text=>parseWorkout('테스트회원 '+text,new Date(),['테스트회원'],date);
+  const first=add('','데드리프트','20','20','2');
+  const second=add(first,'데드리프트','40','20','2');
+  assert.equal(second,'데드리프트 20kg 20회 2세트 / 40kg 20회 2세트');
+  assert.equal(add(first+'\n스쿼트 10kg 12회 1세트\n데드 리프트 40kg 20회 2세트','데드리프트','50','10','1'),'데드리프트 20kg 20회 2세트 / 40kg 20회 2세트 / 50kg 10회 1세트\n스쿼트 10kg 12회 1세트');
+  const lesson=parse(first+'\n데드리프트 40kg 20회 2세트');
+  assert.deepEqual(lesson.exercises,parse(second).exercises);
+  assert.deepEqual(lesson.exercises[0].sets.map(x=>[x.weight_kg,x.reps]),[[20,20],[20,20],[40,20],[40,20]]);
+  assert.throws(()=>parse('데드리프트 20kg 20회 20세트\n데드리프트 40kg 20회 11세트'),/30세트/);
+  assert.throws(()=>parse('데드리프트 20kg 20회 2세트\n데드리프트 40kg 0회 2세트'));
+  const entries=[{exercise:'데드리프트',file:{name:'fixture.mov'},upload:{onStage(){}}}];
+  validateVideoTargets(lesson,entries);
+  let rows=[{id:1,name:'기존 운동'}];
+  const api={read:async()=>({nativeDaily:true,routines:rows}),write:async(member,date,items)=>{for(const item of items){const i=rows.findIndex(r=>r.id===item.id);if(i<0)rows.push(item);else rows[i]={...rows[i],...item};}},upload:async(file,member,name,upload)=>'direct:'+upload.id};
+  await saveCoachBatch(lesson,entries,api);
+  assert.equal(rows.length,2);
+  assert.ok(rows[1].videoId.startsWith('direct:'));
+  await saveCoachBatch(lesson,entries,api);
+  assert.equal(rows.length,2);
 });

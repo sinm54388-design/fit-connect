@@ -1331,7 +1331,8 @@
     async function prepareDirectVideo(file, report, timing, signal, preserveQuality = false) {
       // Try a fast, lossless MP4 container conversion even on browsers without
       // WebCodecs and for small QuickTime clips. Never destroy the source.
-      if (normalizeVideoMime(file) === 'video/quicktime' && !signal?.aborted) {
+      const mime = normalizeVideoMime(file);
+      if ((mime === 'video/quicktime' || (preserveQuality && mime === 'video/mp4')) && !signal?.aborted) {
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener('abort', cancel, { once: true });
@@ -1339,13 +1340,13 @@
         try {
           const timeout = new Promise(resolve => { timer = setTimeout(() => {
             controller.abort(); resolve(file);
-          }, 1800); });
+          }, preserveQuality ? 2400 : 1800); });
           report('영상 호환성 확인 중', 0);
-          const converted = await Promise.race([timeout, import('/fit-video-encode.mjs?v=4')
+          const converted = await Promise.race([timeout, import('/fit-video-encode.mjs?v=5')
             .then(({ remuxCompatibleMov }) => remuxCompatibleMov(file, controller.signal, percent => {
               if (!controller.signal.aborted) report('MP4 호환 변환 중', Math.min(99, percent));
             })).catch(() => file)]);
-          if (converted !== file) { timing.optimization = 'compatible-mp4'; if (converted.size <= VIDEO_COMPRESSION_TARGET_BYTES) return converted; file = converted; }
+          if (converted !== file) { timing.optimization = 'compatible-mp4'; if (preserveQuality || converted.size <= VIDEO_COMPRESSION_TARGET_BYTES) return converted; file = converted; }
         } finally {
           clearTimeout(timer); signal?.removeEventListener('abort', cancel);
         }
@@ -1386,7 +1387,7 @@
         else timer = setTimeout(() => stop('timeout'), remaining);
       };
       try {
-        const preparation = import('/fit-video-encode.mjs?v=4').then(({ compressIfWorthwhile }) => {
+        const preparation = import('/fit-video-encode.mjs?v=5').then(({ compressIfWorthwhile }) => {
           controller.signal.throwIfAborted();
           return compressIfWorthwhile(file, controller.signal, percent => {
             if (!controller.signal.aborted) report('고화질 압축 중', Math.min(99, percent));
@@ -1417,7 +1418,7 @@
       const timing = upload.timing ||= {};
       const report = upload.onStage || (() => {});
       if (file.size > 6 * 1024 * 1024) void import('/fit-video-transfer.mjs?v=4').catch(() => {});
-      const preparation = upload.file || (upload.prepared ? upload.prepared.then(result => {
+      const preparation = upload.file || (upload.id && upload.preserveQuality ? file : upload.prepared ? upload.prepared.then(result => {
         timing.optimization = result.optimization;
         return result.file;
       }) : prepareDirectVideo(file, report, timing, undefined, upload.preserveQuality));
@@ -1436,6 +1437,7 @@
       timing.sentBytes = sendFile.size;
       const mime = normalizeVideoMime(sendFile);
       upload.id ||= makeUuidV4();
+      await upload.onPrepared?.();
       const payload = {
         member: memberName, date: upload.date, id: upload.id, ...auth
       };
@@ -5106,7 +5108,7 @@
         document.getElementById('btn-coach-logout').addEventListener('click', async () => {
           if(coachQuickSession.busy||coachQuickSession.pending?.running){showToast('일지 처리 또는 영상 전송이 끝난 뒤 로그아웃해 주세요.');return;}
           try {
-            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261215-quick-workspace-visibility');
+            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261215-quick-playback');
             await loadQuickWorkspace(coachQuickSession);
             if((coachQuickSession.value||coachQuickSession.pending)&&!confirm('로그아웃하면 이 기기의 미등록 임시 일지와 영상이 삭제됩니다. 계속할까요?'))return;
             if(!await clearQuickWorkspace(coachQuickSession)){if(!confirm('기기 임시 기록을 지우지 못했어요. 그래도 로그아웃할까요? 다른 사람과 공유하는 기기라면 브라우저 사이트 데이터도 삭제해 주세요.'))return;coachQuickSession.revoked=true;coachQuickSession.releaseWorkspace?.();}
@@ -6763,7 +6765,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261215-quick-workspace-visibility');
+          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261215-quick-playback');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           const workspace=coachQuickSession;

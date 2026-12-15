@@ -356,7 +356,7 @@ export function quickCameraOptions(Recorder, width, height) {
   const mimeType = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
     .find(type => Recorder.isTypeSupported(type));
   return { ...(mimeType ? { mimeType } : {}),
-    videoBitsPerSecond: Math.min(width, height) >= 1080 ? 8_000_000 : 5_000_000,
+    videoBitsPerSecond: Math.min(width, height) >= 1080 ? 6_500_000 : 4_500_000,
     audioBitsPerSecond: 128_000 };
 }
 
@@ -386,7 +386,7 @@ async function quickDbOperation(mode, operation) {
 }
 function diskEntry(entry) {
   return { file: entry.file, exercise: entry.exercise, preserveQuality: !!entry.preserveQuality,
-    ...(entry.upload?.id ? {upload: {id:entry.upload.id}} : {}) };
+    ...(entry.upload?.id ? {upload: {id:entry.upload.id, ...(entry.upload.file ? {file:entry.upload.file} : {})}} : {}) };
 }
 export function quickWorkspaceSnapshot(session) {
   return { version: 1, updated: Date.now(), recents: (session.recents || []).slice(0,12),
@@ -1045,6 +1045,7 @@ export function openCoachQuickRegistration(api) {
       for(const [index,entry] of job.entries.entries()){
         entry.upload ||= {};
         entry.upload.preserveQuality=!!entry.preserveQuality;
+        entry.upload.onPrepared=async()=>{if(!await persist()) throw new Error('영상 재시도용 임시 저장에 실패했어요. 다시 등록해 주세요.');};
         entry.upload.onStage=(stage,percent)=>{
           job.status='영상 '+(index+1)+'/'+job.entries.length+' · '+stage+(Number.isFinite(percent)?' '+percent+'%':'');
           notifyPending();

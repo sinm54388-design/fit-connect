@@ -311,3 +311,32 @@ test('quick registration responsive layout is scoped and stylesheet cache versio
   assert.match(css,/#coach-quick-target-label\{grid-column:2;grid-row:4\}/);
   assert.match(css,/#coach-quick-form \.cq-bottom\{grid-column:1\/-1;grid-row:7/);
 });
+
+test('quick-registration background taps cannot dismiss a draft or interrupt upload', ()=>{
+  const appSource=fs.readFileSync('cloudflare-assets/fit-app.js','utf8');
+  const start=appSource.indexOf('    // The live PT draft is a workspace');
+  const end=appSource.indexOf('    initLiveMemberData();',start);
+  assert.ok(start>=0 && end>start);
+  let quick=true,closed=0;
+  const session={busy:false,value:{text:'데드리프트 20kg 20회 2세트',videos:[{exercise:'데드리프트'}]}};
+  const before=JSON.stringify(session.value);
+  const backdrop={handlers:{},addEventListener(name,fn){this.handlers[name]=fn;},querySelector:()=>quick?{}:null};
+  const x={handlers:{},addEventListener(name,fn){this.handlers[name]=fn;}};
+  const messages=[];
+  vm.runInNewContext(appSource.slice(start,end),{document:{getElementById:id=>id==='modal-close'?x:id==='modal-backdrop'?backdrop:id==='coach-quick-form'&&quick?{}:null},coachQuickSession:session,closeModal:()=>closed++,showToast:m=>messages.push(m)});
+  backdrop.handlers.click({target:backdrop,currentTarget:backdrop});
+  backdrop.handlers.click({target:{},currentTarget:backdrop});
+  assert.equal(closed,0);
+  assert.equal(JSON.stringify(session.value),before);
+  session.busy=true;
+  x.handlers.click();
+  assert.equal(closed,0);assert.equal(messages.length,1);
+  session.busy=false;
+  x.handlers.click();
+  assert.equal(closed,1);assert.equal(JSON.stringify(session.value),before);
+  quick=false;
+  backdrop.handlers.click({target:{},currentTarget:backdrop});
+  assert.equal(closed,1);
+  backdrop.handlers.click({target:backdrop,currentTarget:backdrop});
+  assert.equal(closed,2);
+});

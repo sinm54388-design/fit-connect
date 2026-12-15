@@ -360,6 +360,81 @@ export function quickCameraOptions(Recorder, width, height) {
     audioBitsPerSecond: 128_000 };
 }
 
+const quickDraftDb = 'fit-connect-coach-quick-v1';
+const quickDraftKey = 'workspace';
+const quickDraftLifetime = 7 * 86400_000;
+let localWrite = Promise.resolve();
+function quickDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(quickDraftDb, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('drafts');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('임시 저장소를 열지 못했어요.'));
+  });
+}
+async function quickDbOperation(mode, operation) {
+  const db = await quickDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('drafts', mode);
+      const request = operation(tx.objectStore('drafts'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = tx.onerror = () => reject(tx.error || request.error || new Error('임시 저장 실패'));
+    });
+  } finally { db.close(); }
+}
+function diskEntry(entry) {
+  return { file: entry.file, exercise: entry.exercise, preserveQuality: !!entry.preserveQuality,
+    ...(entry.upload?.id ? {upload: {id:entry.upload.id}} : {}) };
+}
+export function quickWorkspaceSnapshot(session) {
+  return { version: 1, updated: Date.now(), recents: (session.recents || []).slice(0,12),
+    draft: session.value ? {...session.value, videos: (session.value.videos || []).map(diskEntry)} : null,
+    pending: session.pending ? {lesson:session.pending.lesson, entries:session.pending.entries.map(diskEntry)} : null };
+}
+export async function loadQuickWorkspace(session) {
+  if (session.loaded) return;
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    const acquired = await new Promise((resolve,reject)=>{
+      navigator.locks.request('fit-connect-quick-workspace',{ifAvailable:true},lock=>{
+        if(!lock){resolve(false);return;}
+        return new Promise(release=>{session.releaseWorkspace=release;resolve(true);});
+      }).catch(reject);
+    });
+    if(!acquired)throw new Error('다른 탭에서 빠른 기록을 작성 중이에요. 그 탭을 닫고 다시 열어 주세요.');
+  }
+  session.loaded = true;
+  try {
+    await localWrite;
+    const saved = await quickDbOperation('readonly', store => store.get(quickDraftKey));
+    if (saved?.version === 1 && Date.now() - saved.updated <= quickDraftLifetime) {
+      session.value = saved.draft; session.recents = saved.recents || [];
+      if (saved.pending) session.pending = {...saved.pending, status:'전송이 중단됐어요. 이어서 등록을 눌러 주세요.'};
+    } else if(saved) {await quickDbOperation('readwrite',store=>store.delete(quickDraftKey));}
+    session.diskState = 'ready';
+  } catch { session.diskState = 'error'; }
+}
+export function persistQuickWorkspace(session) {
+  if (session.revoked) return Promise.resolve(false);
+  const snapshot = quickWorkspaceSnapshot(session);
+  const diskRevision=session.diskRevision=(session.diskRevision||0)+1;
+  session.diskState = 'saving';
+  const operation = localWrite.then(() => {
+    if (session.revoked) return false;
+    return quickDbOperation('readwrite', store => store.put(snapshot, quickDraftKey)).then(()=>true);
+  });
+  localWrite = operation.catch(()=>{});
+  return operation.then(ok=>{if (!session.revoked && session.diskRevision===diskRevision) session.diskState=ok?'ready':'error';return ok;},
+    ()=>{if (!session.revoked && session.diskRevision===diskRevision) session.diskState='error';return false;});
+}
+export async function clearQuickWorkspace(session) {
+  session.revoked = true;
+  const operation = localWrite.then(()=>quickDbOperation('readwrite', store => store.delete(quickDraftKey)));
+  localWrite = operation.catch(()=>{});
+  try { await operation; return true; } catch { session.revoked=false;return false; } finally {if(session.revoked){session.releaseWorkspace?.();session.releaseWorkspace=null;}}
+}
+
 export function openCoachQuickRegistration(api) {
   const session = api.sessionDraft || {};
   if (session.busy) return;
@@ -401,10 +476,19 @@ export function openCoachQuickRegistration(api) {
               <button type="button" id="coach-quick-${key}-plus" aria-label="${name} 늘리기">+</button>
             </div>`).join('')}
         </div>
-        <button id="coach-quick-add" type="button" class="cq-add tap-scale">＋ 운동 기록 · 다음 운동</button>
+        <div id="coach-quick-history-hint" class="text-[12px] text-[#475569]"></div>
+        <div class="cq-camera">
+          <button id="coach-quick-add-more" type="button" class="cq-add tap-scale">＋ 세트 추가</button>
+          <button id="coach-quick-add" type="button" class="cq-add tap-scale">운동 완료 · 다음 운동</button>
+        </div>
+        <dialog id="coach-quick-play-panel" style="position:fixed;inset:0;margin:auto;width:min(94vw,780px);max-height:94dvh;padding:14px;border:0;border-radius:16px;background:#fff;color:#172b46;overflow:auto">
+          <p id="coach-quick-play-info" role="status" class="text-[13px] font-bold">영상 확인</p>
+          <video id="coach-quick-play-video" controls playsinline preload="metadata" style="display:block;width:100%;max-height:65dvh;object-fit:contain;background:#111827;border-radius:12px;margin:8px 0"></video>
+          <button id="coach-quick-play-close" type="button" class="cq-add">닫기</button>
+        </dialog>
       </div>
       <div class="cq-card cq-recorded">
-        <div class="cq-section-label">기록한 운동 <span id="coach-quick-record-count">0개</span></div>
+        <div class="cq-section-label">기록한 운동 <span><button id="coach-quick-undo" type="button" class="text-[#294e80] px-2 py-2" disabled>실행 취소</button> <span id="coach-quick-record-count">0개</span></span></div>
         <p id="coach-quick-record-preview" aria-live="polite">아직 추가한 운동이 없어요.</p>
         <details id="coach-quick-manual">
           <summary>직접 입력 · 수정</summary>
@@ -424,13 +508,17 @@ export function openCoachQuickRegistration(api) {
       </div>
       <div id="coach-quick-summary" class="hidden space-y-2 rounded-xl bg-[#EFF6FF] p-3 text-[14px]"></div>
       <div class="cq-bottom">
+        <div id="coach-quick-pending" class="hidden rounded-xl border border-[#DCE5EE] bg-[#F8FAFC] p-2 text-[12px]">
+          <p id="coach-quick-pending-status" role="status"></p>
+          <div class="cq-camera mt-1"><button id="coach-quick-pending-retry" type="button" class="hidden cq-add">이어서 등록</button><button id="coach-quick-pending-discard" type="button" class="hidden cq-add">전송 대기 삭제</button></div>
+        </div>
         <p id="coach-quick-status" role="status" class="text-[13px] text-[#475569]"></p>
         <div class="cq-actions">
           <button id="coach-quick-discard" type="button">초기화</button>
           <button id="coach-quick-review" type="submit" class="tap-scale hero-navy text-white">수업 종료 · 내용 확인</button>
           <button id="coach-quick-save" type="button" class="hidden tap-scale hero-navy text-white">일지에 등록</button>
         </div>
-        <p class="cq-draft-note">임시 기록 유지 · 새로고침 전 등록</p>
+        <p id="coach-quick-draft-note" class="cq-draft-note">기기 임시 저장 준비 중</p>
       </div>
     </form>
   `, true);
@@ -470,20 +558,45 @@ export function openCoachQuickRegistration(api) {
   };
   const initialMembers = loadMembers().catch(() => null);
   const exercise = find('exercise'), custom = find('custom'), weight = find('weight'), reps = find('reps'), count = find('count'), add = find('add');
-  const previous = find('previous'), discard = find('discard');
+  const previous = find('previous'), discard = find('discard'), more = find('add-more'), undo = find('undo');
+  const hintLabel = find('history-hint'), diskNote = find('draft-note');
+  let pendingSet = restored?.pendingSet ?? true, undoState = restored?.undoState || null, internalEdit = false;
+  const historyCache = new Map();
   const adjustments = [['weight',weight,2.5,0,1200],['reps',reps,1,1,100],['count',count,1,1,30]];
   const stepButtons = [];
   const currentName = () => (exercise.value === '__custom' ? custom.value : exercise.value).trim();
   let revision = 0;
   let cueDraft=restored?.cueDraft || null;
+  function diskStatus() {
+    if (!api.persist) return;
+    diskNote.textContent = session.diskState === 'error' ? '기기 임시 저장 실패 · 창을 닫지 말고 등록해 주세요.'
+      : session.diskState === 'saving' ? '기기 임시 저장 중…' : '기기 임시 저장 · 새로고침 후 복원 (최대 7일)';
+  }
+  function persist() {
+    if (!api.persist) return Promise.resolve(true);
+    const task = api.persist();
+    diskStatus();
+    return Promise.resolve(task).then(ok=>{diskStatus();return ok;},()=>{diskStatus();return false;});
+  }
   function remember() {
     revision++;
     session.value = {
       member: boundMember,
       date: dateInput.value, text: input.value, exercise: exercise.value, custom: custom.value,
-      weight: weight.value, reps: reps.value, count: count.value, videos: videoEntries, cueDraft
+      weight: weight.value, reps: reps.value, count: count.value, videos: videoEntries, cueDraft, pendingSet, undoState
     };
+    void persist();
   }
+  const defaultExercises = ['스쿼트','레그프레스','벤치프레스','랫풀다운','시티드로우','숄더프레스','데드리프트','푸시업','레그컬','레그익스텐션','덤벨프레스','사이드레터럴레이즈'];
+  function showRecent() {
+    if (!api.persist) return;
+    const selected = exercise.value;
+    const recent = (session.recents||[]).filter(name=>typeof name==='string' && name && name!=='__custom').slice(0,12);
+    exercise.replaceChildren(option('운동 선택',''),...recent.map(name=>option('최근 · '+name,name)),
+      ...defaultExercises.filter(name=>!recent.includes(name)).map(name=>option(name,name)),option('직접 입력','__custom'));
+    exercise.value=selected;
+  }
+  showRecent();
   if (restored) {
     input.value=restored.text; exercise.value=restored.exercise; custom.value=restored.custom;
     weight.value=restored.weight; reps.value=restored.reps; count.value=restored.count;
@@ -498,50 +611,59 @@ export function openCoachQuickRegistration(api) {
         const value=Number(control.value);
         const base=Number.isFinite(value)?value:min;
         control.value=String(Math.min(max,Math.max(min,Math.round((base+step*direction)*1000)/1000)));
-        clearReview(); remember();
+        pendingSet=true; clearReview(); remember();
       });
     }
   }
-  previous.addEventListener('click',async()=>{
-    if (busy || !api.history) return;
+  async function loadPrevious(automatic=false) {
+    if (busy || !api.history || (automatic&&!pendingSet)) return;
     const member=memberInput.value, date=dateInput.value, name=currentName();
-    if (!member || !name) { setStatus('회원과 운동을 먼저 선택해 주세요.'); return; }
+    if (!member || !name) { if(!automatic)setStatus('회원과 운동을 먼저 선택해 주세요.'); return; }
     const at=revision;
-    setStatus('최근 운동 기록을 확인하고 있어요.');
+    if(!automatic)setStatus('최근 운동 기록을 확인하고 있어요.');
     try {
-      const history=await api.history(member,date);
+      const key=JSON.stringify([member,date]);
+      let request=historyCache.get(key);
+      if(!request){request=Promise.resolve(api.history(member,date));if(api.autoHistory)historyCache.set(key,request);}
+      const history=await request;
+      if(history?.status!=='success')historyCache.delete(key);
       if (revision!==at || !form.isConnected || busy || memberInput.value!==member || dateInput.value!==date || currentName()!==name) return;
       const hint=history?.status==='success' ? history.previous?.[name.toLowerCase()] : null;
-      if (!hint || !/^\d{4}-\d{2}-\d{2}$/.test(hint.date) || hint.date>=date) {setStatus('이전 운동 기록이 없어요.');return;}
+      if (!hint || !/^\d{4}-\d{2}-\d{2}$/.test(hint.date) || hint.date>=date) {hintLabel.textContent='이전 운동 기록 없음';if(!automatic)setStatus('이전 운동 기록이 없어요.');return;}
       const w=String(hint.weight ?? '').trim(), r=String(hint.reps ?? '').trim();
       if (w && /^\d+(?:\.\d+)?$/.test(w) && Number(w)<=1200) weight.value=w;
       if (/^\d+$/.test(r) && Number(r)>=1 && Number(r)<=100) reps.value=String(Number(r));
-      clearReview();remember();setStatus(hint.date+' 최근 운동 기록을 참고했어요. 오늘 수치를 확인해 주세요.');
-    } catch { if(revision===at && form.isConnected) setStatus('이전 기록을 불러오지 못했어요. 직접 입력해 주세요.'); }
-  });
+      hintLabel.textContent='지난 수업 · '+hint.date+' · '+(w?w+'kg · ':'')+r+'회';
+      pendingSet=true;clearReview();remember();if(!automatic)setStatus(hint.date+' 최근 운동 기록을 참고했어요. 오늘 수치를 확인해 주세요.');
+    } catch { historyCache.delete(JSON.stringify([member,date]));if(revision===at && form.isConnected && !automatic) setStatus('이전 기록을 불러오지 못했어요. 직접 입력해 주세요.'); }
+  }
+  previous.addEventListener('click',()=>loadPrevious(false));
   function resetDraft(){
     for(const entry of videoEntries)entry.preparation?.controller.abort();
     videoEntries=[];cueDraft=null;input.value='';exercise.value='';custom.value='';weight.value='';
     reps.value='12';count.value='3';custom.classList.add('hidden');resetVisionReview();
-    clearReview();showAttachment('');updateTarget();boundMember=memberInput.value;session.value=null;revision++;
+    pendingSet=true;undoState=null;hintLabel.textContent='';clearReview();showAttachment('');updateTarget();boundMember=memberInput.value;session.value=null;revision++;void persist();
   }
   discard.addEventListener('click',()=>{
     if(busy || !confirm('아직 등록하지 않은 운동과 영상 첨부를 초기화할까요?'))return;
     resetDraft();
   });
-  function addExercise() {
+  function addExercise(keep=false) {
     const name = (exercise.value === '__custom' ? custom.value : exercise.value).trim();
     if (!name) { if (exercise.value === '__custom') throw new Error('운동 이름을 입력해 주세요.'); return false; }
+    if (!pendingSet && !keep) {exercise.value='';custom.value='';custom.classList.add('hidden');weight.value='';pendingSet=true;hintLabel.textContent='';updateTarget();remember();return true;}
+    if (!pendingSet && keep) throw new Error('중량·횟수·세트를 바꾼 뒤 추가하거나 운동을 완료해 주세요.');
     const kg = weight.value.trim();
     if (!weight.validity.valid || (kg && (!Number.isFinite(Number(kg)) || Number(kg) < 0 || Number(kg) > 1200))) throw new Error('중량을 확인해 주세요.');
     const next = appendQuickExercise(input.value, name, kg, reps.value, count.value);
     if (next.length > 3500) throw new Error('운동 기록이 너무 길어요.');
+    undoState={text:input.value,exercise:exercise.value,custom:custom.value,weight:weight.value,reps:reps.value,count:count.value,pendingSet};
     input.value = next;
-    exercise.value = '';
-    custom.value = '';
-    custom.classList.add('hidden');
-    weight.value = '';
-    input.dispatchEvent(new Event('input'));
+    session.recents=[name,...(session.recents||[]).filter(item=>item!==name)].slice(0,12);
+    showRecent();
+    if (!keep) {exercise.value='';custom.value='';custom.classList.add('hidden');weight.value='';hintLabel.textContent='';}
+    pendingSet=!keep;
+    internalEdit=true; input.dispatchEvent(new Event('input'));internalEdit=false;
     return true;
   }
   add.addEventListener('click', () => {
@@ -549,8 +671,11 @@ export function openCoachQuickRegistration(api) {
     try { if (!addExercise()) setStatus('운동 이름을 먼저 선택해 주세요.'); else setStatus('운동을 추가했어요. 다음 운동을 선택해 주세요.'); }
     catch (error) { setStatus(error.message); }
   });
-  exercise.addEventListener('change', () => { custom.classList.toggle('hidden', exercise.value !== '__custom'); clearReview(); updateTarget(); remember(); });
-  [custom, weight, reps, count].forEach(control => control.addEventListener('input', () => { clearReview(); if(control===custom)updateTarget(); remember(); }));
+  more.addEventListener('click',()=>{if(busy)return;try{if(!addExercise(true))setStatus('운동 이름을 먼저 선택해 주세요.');else setStatus('세트를 추가했어요. 다음 수치를 입력하거나 운동을 완료해 주세요.');}catch(error){setStatus(error.message);}});
+  undo.addEventListener('click',()=>{if(busy||!undoState)return;const old=undoState;undoState=null;input.value=old.text;exercise.value=old.exercise;custom.value=old.custom;weight.value=old.weight;reps.value=old.reps;count.value=old.count;pendingSet=old.pendingSet;custom.classList.toggle('hidden',exercise.value!=='__custom');internalEdit=true;input.dispatchEvent(new Event('input'));internalEdit=false;setStatus('마지막 운동 기록을 취소했어요.');});
+  exercise.addEventListener('change', () => { custom.classList.toggle('hidden', exercise.value !== '__custom'); pendingSet=true;hintLabel.textContent='';if(api.autoHistory){weight.value='';reps.value='12';count.value='3';}clearReview();updateTarget();remember();if(api.autoHistory)void loadPrevious(true); });
+  [custom, weight, reps, count].forEach(control => control.addEventListener('input', () => { pendingSet=true;clearReview(); if(control===custom)updateTarget(); remember(); }));
+  custom.addEventListener('change',()=>{if(api.autoHistory)void loadPrevious(true);});
   memberInput.addEventListener('change', () => {
     const old=boundMember;
     if(old && old!==memberInput.value && (input.value.trim() || currentName() || videoEntries.length)){
@@ -559,12 +684,13 @@ export function openCoachQuickRegistration(api) {
     }
     boundMember=memberInput.value;
     manual.open = !boundMember;
-    clearReview();updateTarget();remember();
+    clearReview();updateTarget();remember();if(api.autoHistory)void loadPrevious(true);
   });
   function lock(locked) {
     busy = locked; session.busy = locked;
-    [input, memberInput, dateInput, fileInput, cameraInput, ...label.querySelectorAll('select,button'), ...summary.querySelectorAll('textarea'), review, save, exercise, custom, weight, reps, count, add, previous, discard, ...stepButtons].forEach((control) => { control.disabled = locked; });
+    [input, memberInput, dateInput, fileInput, cameraInput, ...label.querySelectorAll('select,button'), ...summary.querySelectorAll('textarea'), review, save, exercise, custom, weight, reps, count, add, more, undo, previous, discard, ...stepButtons].forEach((control) => { control.disabled = locked; });
     updateVideoControls();
+    if(session.notify)session.notify();
   }
   function clearReview() {
     draft = null;
@@ -579,6 +705,7 @@ export function openCoachQuickRegistration(api) {
   }
   function updateVideoControls() {
     videoCount.textContent = videoEntries.length + ' / 4개';
+    undo.disabled=busy||!undoState;
     cameraButton.disabled = albumButton.disabled = busy || videoEntries.length >= 4;
     cameraButton.style.opacity = albumButton.style.opacity = cameraButton.disabled ? '0.5' : '1';
     visionPanel.classList.toggle('hidden',!api.suggestExercise||!videoEntries.length);
@@ -629,7 +756,10 @@ export function openCoachQuickRegistration(api) {
       });
       const header = document.createElement('div');
       header.className = 'flex items-center justify-between gap-2';
-      header.append(title, remove);
+      const preview = document.createElement('button');
+      preview.type='button';preview.className='rounded-lg px-2 py-1 text-[13px] text-[#294e80]';preview.textContent='미리보기';
+      preview.disabled=busy;preview.addEventListener('click',()=>openVideoPreview(entry.file));
+      header.append(title, remove, preview);
       row.append(header, select);
       return row;
     }));
@@ -661,11 +791,25 @@ export function openCoachQuickRegistration(api) {
         }catch{failed++;}
       }
       visionResult.textContent='AI 추천 '+matched+'개 · 미확인 '+unmatched+'개'+(failed?' · 분석 오류 '+failed+'개. 오류 영상은 다시 시도하거나 직접 연결해 주세요.':'. 운동 연결을 확인한 뒤 등록해 주세요.');
-      updateTarget();
+      updateTarget();remember();
     }finally{visionConsent.checked=false;lock(false);}
   });
-  input.addEventListener('input', () => { clearReview(); updateTarget(); remember(); });
-  dateInput.addEventListener('change', () => { clearReview(); updateTarget(); remember(); });
+  function openVideoPreview(file) {
+    if(busy)return;
+    const panel=find('play-panel'),video=find('play-video'),info=find('play-info');
+    if(!panel.showModal)return;
+    const url=URL.createObjectURL(file);
+    lock(true);
+    const close=()=>{video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);if(panel.open)panel.close();lock(false);};
+    panel.oncancel=e=>{e.preventDefault();close();};
+    find('play-close').onclick=close;
+    info.textContent='영상 확인 · '+describeFile(file);
+    video.onloadedmetadata=()=>{info.textContent=video.videoWidth+' × '+video.videoHeight+' · '+describeFile(file);};
+    video.onerror=()=>{info.textContent='이 기기에서 미리 재생하지 못했어요. 원본 파일은 유지돼요.';};
+    video.src=url;panel.showModal();
+  }
+  input.addEventListener('input', () => { if(!internalEdit)undoState=null;clearReview(); updateTarget(); remember(); });
+  dateInput.addEventListener('change', () => { hintLabel.textContent='';clearReview(); updateTarget(); remember();if(api.autoHistory)void loadPrevious(true); });
   function prepareFirst() {
     const first = videoEntries[0];
     if (!first || first.preparation || !api.prepare) return;
@@ -876,12 +1020,76 @@ export function openCoachQuickRegistration(api) {
     } catch (error) { announceError(error); }
     finally { lock(false); }
   });
+  const pendingPanel=find('pending'),pendingStatus=find('pending-status'),retry=find('pending-retry'),discardPending=find('pending-discard');
+  function renderPending() {
+    const job=session.pending;
+    pendingPanel.classList.toggle('hidden',!job);
+    pendingStatus.textContent=job ? job.lesson.member+' · '+job.lesson.date+' · '+(job.status||'등록 대기') : '';
+    retry.classList.toggle('hidden',!job||!!job.running);
+    retry.disabled=busy||!!job?.running;
+    discardPending.classList.toggle('hidden',!job||!!job.running);discardPending.disabled=retry.disabled;
+    if (!job && session.lastResult) { pendingPanel.classList.remove('hidden');pendingStatus.textContent=session.lastResult; }
+  }
+  session.notify=renderPending;
+  function notifyPending(){session.notify?.();api.onQueueChange?.();}
+  async function runPending() {
+    const job=session.pending;
+    if(!job||job.running||session.revoked)return;
+    job.running=true;
+    job.status='등록 중…';notifyPending();
+    try{
+      for(const [index,entry] of job.entries.entries()){
+        entry.upload ||= {};
+        entry.upload.preserveQuality=!!entry.preserveQuality;
+        entry.upload.onStage=(stage,percent)=>{
+          job.status='영상 '+(index+1)+'/'+job.entries.length+' · '+stage+(Number.isFinite(percent)?' '+percent+'%':'');
+          notifyPending();
+          if(entry.upload.id!==entry.persistedId){entry.persistedId=entry.upload.id;void persist();}
+        };
+      }
+      const execute=()=>saveCoachBatch(job.lesson,job.entries,api);
+      if(typeof navigator!=='undefined' && navigator.locks?.request) await navigator.locks.request('fit-connect-quick-upload',execute);
+      else await execute();
+      if(session.revoked)return;
+      session.pending=null;
+      session.lastResult=job.lesson.member+' · '+job.lesson.date+' · 등록 완료 · 영상 '+job.entries.length+'개 연결';
+      await persist();api.onSaved(job.lesson.date);
+    }catch(error){
+      job.status=(error?.status===403?'코치 로그인 확인 필요':(error.message||'전송 실패'))+' · 이어서 등록해 주세요.';
+      await persist();
+    }finally{job.running=false;notifyPending();}
+  }
+  retry.addEventListener('click',()=>{if(!busy)void runPending();});
+  discardPending.addEventListener('click',async()=>{
+    if(busy||!session.pending||session.pending.running||!confirm('미완료 전송만 삭제할까요? 이미 서버에 등록된 일지와 영상은 그대로 유지됩니다.'))return;
+    const job=session.pending;session.pending=null;session.lastResult='';
+    if(!await persist()){session.pending=job;setStatus('대기 기록을 삭제하지 못했어요. 다시 시도해 주세요.');}
+    notifyPending();
+  });
+  diskStatus();renderPending();api.onQueueChange?.();
   save.addEventListener('click', async () => {
     if (!draft || busy) return;
+    if(session.pending){setStatus('이전 수업 영상 전송을 완료한 뒤 등록해 주세요. 다음 수업 입력은 계속할 수 있어요.');return;}
     lock(true);
     setStatus('일지에 등록하고 있어요.');
     try {
       const { lesson, entries } = draft;
+      if(api.background && entries.length) {
+        // Commit the immutable member/date/plan and files before unlocking the next draft.
+        const oldValue=session.value;
+        session.pending={lesson,entries,status:'전송 준비 중'};
+        session.value=null;session.lastResult='';
+        if(!await persist()){
+          session.pending=null;session.value=oldValue;
+          await persist();
+          setStatus('기기 임시 저장 실패 · 현재 화면에서 영상 전송을 완료할게요.');
+        } else {
+          videoEntries=[];resetDraft();renderPending();
+          setStatus('영상은 전송 중이에요. 다음 수업 기록을 시작해도 돼요.');
+          void runPending();
+          return;
+        }
+      }
       const result = await saveCoachBatch(lesson, entries, api);
       setStatus((result.alreadySaved ? '이미 등록된 수업이에요.' : lesson.member + ' · ' + lesson.date + ' 일지에 등록했어요.') + (entries.length ? ' · 영상 ' + entries.length + '개 연결 완료' : ''));
       save.classList.add('hidden');
@@ -898,7 +1106,7 @@ export function openCoachQuickRegistration(api) {
       summary.classList.add('hidden');
       label.classList.add('hidden');
       videoEntries = [];
-      cueDraft=null;session.value=null;revision++;
+      cueDraft=null;session.value=null;pendingSet=true;undoState=null;revision++;void persist();
       resetVisionReview();
       review.classList.remove('hidden');
       updateTarget();

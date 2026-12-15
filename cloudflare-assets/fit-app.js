@@ -1328,7 +1328,7 @@
       return recentUploadRate && performance.now() - recentUploadRate.at < 180_000 ? recentUploadRate.rate : 0;
     }
 
-    async function prepareDirectVideo(file, report, timing, signal) {
+    async function prepareDirectVideo(file, report, timing, signal, preserveQuality = false) {
       // Try a fast, lossless MP4 container conversion even on browsers without
       // WebCodecs and for small QuickTime clips. Never destroy the source.
       if (normalizeVideoMime(file) === 'video/quicktime' && !signal?.aborted) {
@@ -1350,6 +1350,7 @@
           clearTimeout(timer); signal?.removeEventListener('abort', cancel);
         }
       }
+      if (preserveQuality) { timing.optimization ||= 'capture-original'; return file; }
       if (file.size < 12_000_000 || !normalizeVideoMime(file).startsWith('video/')) return file;
       const original = reason => {
         timing.optimization = reason;
@@ -1419,8 +1420,8 @@
       const preparation = upload.file || (upload.prepared ? upload.prepared.then(result => {
         timing.optimization = result.optimization;
         return result.file;
-      }) : prepareDirectVideo(file, report, timing));
-      report('영상 준비 중 · 압축 및 인증 확인', 0);
+      }) : prepareDirectVideo(file, report, timing, undefined, upload.preserveQuality));
+      report(upload.preserveQuality ? '영상 준비 중 · 원본 화질 및 인증 확인' : '영상 준비 중 · 압축 및 인증 확인', 0);
       let prepTimer;
       const boundedPreparation = Promise.race([Promise.resolve(preparation), new Promise(resolve => {
         prepTimer = setTimeout(() => { timing.optimization = 'deadline'; resolve(file); }, file.size <= VIDEO_COMPRESSION_TARGET_BYTES ? 3000 : 10000);
@@ -6755,7 +6756,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261215-repeat-exercise-sets');
+          const { openCoachQuickRegistration } = await import('/fit-coach-quick-register.mjs?v=20261215-hd-camera');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           openCoachQuickRegistration({
@@ -6783,11 +6784,11 @@
               return postRecords({action:'coachVisionSuggest',password:state.trainerPassword,date,image,choices,consent:true});
             },
             validVideo: normalizeVideoMime,
-            async prepare(file, signal, report) {
+            async prepare(file, signal, report, preserveQuality) {
               requireCoach();
               const timing = {};
               if (file.size > 6 * 1024 * 1024) void import('/fit-video-transfer.mjs?v=4').catch(() => {});
-              const prepared = await prepareDirectVideo(file, report, timing, signal);
+              const prepared = await prepareDirectVideo(file, report, timing, signal, preserveQuality);
               return { file: prepared, optimization: timing.optimization };
             },
             async upload(file, member, exercise, upload) {

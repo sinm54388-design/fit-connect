@@ -296,3 +296,18 @@ test('quick registration merges repeated set blocks without losing sets or video
   await saveCoachBatch(lesson,entries,api);
   assert.equal(rows.length,2);
 });
+
+test('quick registration responsive layout is scoped and stylesheet cache versions match', async()=>{
+  const css=fs.readFileSync('cloudflare-assets/v2.tailwind.css','utf8');
+  const {createHash}=await import('node:crypto');
+  const version=createHash('sha256').update(css).digest('hex').slice(0,16);
+  for(const html of ['cloudflare-assets/index.html','cloudflare-assets/v2.html']){
+    assert.ok(fs.readFileSync(html,'utf8').includes('/v2.tailwind.css?v='+version));
+  }
+  assert.ok(source.includes("['/v2.tailwind.css', '"+version+"']"));
+  assert.match(css,/#modal-backdrop\.coach-fullscreen:has\(#coach-quick-form\)\{height:100%;height:100dvh/);
+  assert.match(css,/@media \(min-width:740px\) and \(orientation:landscape\)\{/);
+  assert.match(css,/#coach-quick-composer\{grid-column:1;grid-row:2\/7\}/);
+  assert.match(css,/#coach-quick-target-label\{grid-column:2;grid-row:4\}/);
+  assert.match(css,/#coach-quick-form \.cq-bottom\{grid-column:1\/-1;grid-row:7/);
+});

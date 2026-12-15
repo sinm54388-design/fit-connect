@@ -107,3 +107,30 @@
 #coach-quick-form .cq-draft-note{font-size:10px;color:#64748b;text-align:center;margin-top:4px}
 #coach-quick-form #coach-quick-status:not(:empty){margin:0 0 6px;max-height:72px;overflow:auto}
 #coach-quick-form button:disabled{opacity:.5}
+
+/* Quick registration adapts to the usable viewport without rebuilding the draft. */
+#modal-backdrop.coach-fullscreen:has(#coach-quick-form){height:100%;height:100dvh;max-height:100%;max-height:100dvh}
+#modal-backdrop.coach-fullscreen #modal-panel:has(#coach-quick-form){display:flex;flex-direction:column;width:100%;max-width:820px;min-width:0;min-height:0;overflow:hidden;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+#modal-panel:has(#coach-quick-form)>div:first-child{flex:none}
+#modal-panel:has(#coach-quick-form)>div:nth-child(2){flex:none;position:relative;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:8px;z-index:5}
+#modal-panel:has(#coach-quick-form) #modal-body{flex:1;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scroll-padding-bottom:110px}
+#coach-quick-form{min-height:100%;min-width:0;padding-bottom:0}
+#coach-quick-form>*,#coach-quick-target-label>*,#coach-quick-summary>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#coach-quick-form .cq-bottom{margin-top:auto}
+#coach-quick-form .cq-camera button{min-width:0;white-space:normal}
+@media (min-width:740px) and (orientation:landscape){
+  #modal-backdrop.coach-fullscreen #modal-panel:has(#coach-quick-form){max-width:1200px;padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right))}
+  #coach-quick-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto minmax(0,1fr) auto;column-gap:14px;row-gap:8px;align-items:start}
+  #coach-quick-form .cq-context{grid-column:1/-1;grid-row:1}
+  #coach-quick-composer{grid-column:1;grid-row:2/7}
+  #coach-quick-form .cq-recorded{grid-column:2;grid-row:2}
+  #coach-quick-attachment{grid-column:2;grid-row:3}
+  #coach-quick-target-label{grid-column:2;grid-row:4}
+  #coach-quick-vision-panel{grid-column:2;grid-row:5}
+  #coach-quick-summary{grid-column:2;grid-row:6}
+  #coach-quick-form .cq-bottom{grid-column:1/-1;grid-row:7;align-self:end;width:100%;margin-top:0}
+}
+@media (max-width:360px){
+  #modal-backdrop.coach-fullscreen #modal-panel:has(#coach-quick-form){padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))}
+  #coach-quick-form .cq-step{grid-template-columns:minmax(52px,1fr) 44px minmax(48px,1fr) 44px}
+}

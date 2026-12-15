@@ -102,16 +102,18 @@ export function parseWorkout(text, now = new Date(), names = [], defaultDate = '
     const first = clause.search(statStart);
     if (first < 1) throw new Error('‘' + clause.slice(0, 32) + '’에서 운동 이름과 수치를 찾지 못했어요.');
     const name = clause.slice(0, first).trim();
-    if (!name || name.length > 100 || /[-+−]$/.test(name) || exercises.some((item) => compact(item.name) === compact(name))) {
-      throw new Error('운동 이름과 세트를 확인해 주세요. 같은 종목의 세트는 /로 나눠 적을 수 있어요.');
+    if (!name || name.length > 100 || /[-+−]$/.test(name)) {
+      throw new Error('운동 이름과 세트를 확인해 주세요.');
     }
     const sets = clause.slice(first).split('/').flatMap((entry) => {
       const result = parseSets(entry, name);
       guessed ||= result.guessed;
       return result.sets;
     });
-    if (sets.length > 30 || exercises.length >= 15) throw new Error('수업 한 건에 최대 15종목, 종목당 30세트를 적을 수 있어요.');
-    exercises.push({ name, sets });
+    const existing = exercises.find(item => compact(item.name) === compact(name));
+    if ((existing?.sets.length ?? 0) + sets.length > 30 || (!existing && exercises.length >= 15)) throw new Error('수업 한 건에 최대 15종목, 종목당 30세트를 적을 수 있어요.');
+    if (existing) existing.sets.push(...sets);
+    else exercises.push({ name, sets });
   }
   if (!exercises.length) throw new Error('등록할 운동을 한 종목 이상 입력해 주세요.');
   const matchingVideo = exercises.find(({ name }) => compact(name) === compact(videoExercise));
@@ -269,6 +271,33 @@ export function quickExerciseLine(name, kg, reps, count) {
   if (kg && (!Number.isFinite(Number(kg)) || Number(kg) < 0 || Number(kg) > 1200)) throw new Error('중량을 확인해 주세요.');
   if (!Number.isInteger(Number(reps)) || Number(reps) < 1 || Number(reps) > 100 || !Number.isInteger(Number(count)) || Number(count) < 1 || Number(count) > 30) throw new Error('횟수와 세트를 확인해 주세요.');
   return name + (kg ? ' ' + Number(kg) + 'kg' : '') + ' ' + reps + '회 ' + count + '세트';
+}
+
+// Keep one line per exercise when adding another block of sets, without changing
+// the values or ordering of its existing sets or any unrelated diary lines.
+export function appendQuickExercise(text, name, kg, reps, count) {
+  name = name.trim();
+  const newLine = quickExerciseLine(name, kg, reps, count);
+  const newStats = newLine.slice(name.length).trim();
+  const lines = text.trimEnd().split('\n');
+  const matching = [];
+  for (let index = 0; index < lines.length; index++) {
+    const normalized = lines[index].normalize('NFKC').trim();
+    const first = normalized.search(statStart);
+    if (first > 0 && compact(normalized.slice(0, first)) === compact(name)) {
+      const stats = normalized.slice(first).trim();
+      // Manual input may contain multiple exercises on one line. Only append
+      // to a standalone, valid set block; the parser handles mixed clauses.
+      try { for (const entry of stats.split('/')) parseSets(entry, name); }
+      catch { continue; }
+      matching.push({ index, stats });
+    }
+  }
+  if (!matching.length) return [text.trimEnd(), newLine].filter(Boolean).join('\n');
+  const first = matching[0].index;
+  lines[first] = [lines[first].trimEnd(), ...matching.slice(1).map(item => item.stats), newStats].join(' / ');
+  const duplicates = new Set(matching.slice(1).map(item => item.index));
+  return lines.filter((_, index) => !duplicates.has(index)).join('\n');
 }
 
 export function appendQuickVideos(entries, files, validVideo) {
@@ -482,9 +511,9 @@ export function openCoachQuickRegistration(api) {
     if (!name) { if (exercise.value === '__custom') throw new Error('운동 이름을 입력해 주세요.'); return false; }
     const kg = weight.value.trim();
     if (!weight.validity.valid || (kg && (!Number.isFinite(Number(kg)) || Number(kg) < 0 || Number(kg) > 1200))) throw new Error('중량을 확인해 주세요.');
-    const line = quickExerciseLine(name, kg, reps.value, count.value);
-    if (input.value.trimEnd().length + line.length + 1 > 3500) throw new Error('운동 기록이 너무 길어요.');
-    input.value = [input.value.trimEnd(), line].filter(Boolean).join('\n');
+    const next = appendQuickExercise(input.value, name, kg, reps.value, count.value);
+    if (next.length > 3500) throw new Error('운동 기록이 너무 길어요.');
+    input.value = next;
     exercise.value = '';
     custom.value = '';
     custom.classList.add('hidden');

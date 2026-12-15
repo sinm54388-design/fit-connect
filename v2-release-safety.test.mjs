@@ -1391,9 +1391,9 @@ test('video upload reuses preparation started before save and reports transfer s
       return { ok: true };
     }
   });
-  const job = { date: '2026-11-25', prepared: Promise.resolve({ file: prepared }) };
+  const job = { date: '2026-11-25', prepared: Promise.resolve({ file: prepared }), onPrepared: async()=>{assert.equal(job.file,prepared);assert.equal(job.id,'test-video');calls.push('persist');} };
   assert.equal(await upload(original, '테스트회원', '', '스쿼트', undefined, job), 'direct:test-video');
-  assert.deepEqual(calls, ['directVideoBegin', 'transfer', 'directVideoFinish']);
+  assert.deepEqual(calls, ['persist', 'directVideoBegin', 'transfer', 'directVideoFinish']);
   assert.equal(job.timing.originalBytes, original.size);
   assert.equal(job.timing.sentBytes, prepared.size);
   assert.ok(job.timing.transfer > 0);
@@ -1781,14 +1781,14 @@ test('direct capture requests HD, prioritizes MP4, and preserves camera quality 
   assert.equal(quickCameraConstraints.audio,true);
   const mp4={isTypeSupported:type=>type.startsWith('video/mp4')};
   assert.match(quickCameraOptions(mp4,1080,1920).mimeType,/^video\/mp4/);
-  assert.equal(quickCameraOptions(mp4,1080,1920).videoBitsPerSecond,8_000_000);
-  assert.equal(quickCameraOptions(mp4,1280,720).videoBitsPerSecond,5_000_000);
+  assert.equal(quickCameraOptions(mp4,1080,1920).videoBitsPerSecond,6_500_000);
+  assert.equal(quickCameraOptions(mp4,1280,720).videoBitsPerSecond,4_500_000);
   const webm={isTypeSupported:type=>type.startsWith('video/webm')};
   assert.match(quickCameraOptions(webm,1920,1080).mimeType,/^video\/webm/);
   const file={type:'video/mp4',size:48_000_000};
   const start=source.indexOf('async function prepareDirectVideo('),end=source.indexOf('async function uploadDirectVideoFile(',start);
   const prepare=vm.runInNewContext(source.slice(start,end)+'\nprepareDirectVideo',{
-    normalizeVideoMime:f=>f.type, VideoEncoder:class{},VideoDecoder:class{}
+    normalizeVideoMime:f=>f.type, VideoEncoder:class{},VideoDecoder:class{},AbortController,setTimeout,clearTimeout
   });
   const timing={};
   assert.equal(await prepare(file,()=>{},timing,undefined,true),file);
@@ -1797,4 +1797,27 @@ test('direct capture requests HD, prioritizes MP4, and preserves camera quality 
     assert.equal(preserve,true);return {file:f,optimization:'capture-original'};
   }},new AbortController(),()=>{},()=>{},true);
   assert.equal(result.file,file);
+});
+
+
+test('fragmented camera MP4 becomes flat fast-start MP4 with preserved video dimensions and duration', async () => {
+  const {remuxCompatibleMov}=await import('./cloudflare-assets/fit-video-encode.mjs');
+  const {Input,BlobSource,MP4}=await import('./cloudflare-assets/vendor/mediabunny-1.66.2.mjs');
+  const fixture=Buffer.from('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','base64');
+  const original=new File([fixture],'capture.mp4',{type:'video/mp4'});
+  const signal=new AbortController().signal;
+  const before=new Input({formats:[MP4],source:new BlobSource(original)});
+  assert.equal(await before.getDurationFromMetadata(),null);
+  const duration=await before.computeDuration(); before.dispose();
+  const converted=await remuxCompatibleMov(original,signal);
+  assert.notEqual(original,converted);
+  const bytes=Buffer.from(await converted.arrayBuffer());
+  assert.ok(bytes.indexOf('moov')<bytes.indexOf('mdat'));
+  assert.equal(bytes.indexOf('moof'),-1);
+  const after=new Input({formats:[MP4],source:new BlobSource(converted)});
+  assert.equal(await after.getDurationFromMetadata(),duration);
+  const video=await after.getPrimaryVideoTrack();
+  assert.equal(await video.getDisplayWidth(),32);assert.equal(await video.getDisplayHeight(),32);
+  after.dispose();
+  assert.equal(await remuxCompatibleMov(converted,signal),converted);
 });

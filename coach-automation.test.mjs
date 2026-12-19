@@ -206,15 +206,15 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
     querySelectorAll(){return [];}
   }
   const sessionDraft={};
-  let answer=false,historyResolve,opened;
-  const api={selectedDate:date,sessionDraft,open(title,html,fullScreen){opened={title,html,fullScreen};},members:async()=>({members:['Fixture A','Fixture B'],nativeMembers:['Fixture A','Fixture B']}),validVideo:file=>file.type==='video/mp4',history:()=>new Promise(resolve=>{historyResolve=resolve;})};
+  let answer=false,historyResolve,opened,inspectConfirmation=()=>{};
+  const api={selectedDate:date,sessionDraft,open(title,html,fullScreen){opened={title,html,fullScreen};},members:async()=>({members:['Fixture A','Fixture B'],nativeMembers:['Fixture A','Fixture B']}),validVideo:file=>file.type==='video/mp4',history:()=>new Promise(resolve=>{historyResolve=resolve;}),exerciseHistory:async(member,day)=>({status:'success',scheduleAsOf:day,exerciseLibrary:[{name:member+' 운동',lastDate:'2026-12-12',lastPtDate:'2026-12-12'}]})};
   async function open(){
     const controls=new Map([['reps',new Control('12')],['count',new Control('3')]]);
     const get=name=>{if(!controls.has(name))controls.set(name,new Control());return controls.get(name);};
     const form=new Control();form.isConnected=true;form.querySelector=selector=>get(selector.replace('#coach-quick-',''));
     vm.runInNewContext(exerciseSuggestionSource+'\nfunction openCoachQuickRegistration(api) {'+code+'\nopenCoachQuickRegistration(api);',{
       document:{getElementById:()=>form,createElement:()=>new Control()},option:(label,value)=>({label,value}),
-      appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,appendQuickExercise,parseWorkout,Event:class{constructor(type){this.type=type;}},confirm:()=>answer,api
+      appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,appendQuickExercise,parseWorkout,Event:class{constructor(type){this.type=type;}},confirm:()=>{inspectConfirmation();return answer;},api
     });
     await new Promise(resolve=>setImmediate(resolve));
     return {get,form};
@@ -260,12 +260,19 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
   assert.equal(get('member').value,'Fixture A');assert.equal(get('text').value,'랫풀다운 40kg 8회 4세트');
   assert.equal(get('video-count').textContent,'1 / 4개');
   assert.equal(get('record-preview').textContent,'랫풀다운 40kg 8회 4세트');
+  const suggestionNames=()=>get('exercise-suggestions').children[1].children.map(button=>button.children[0].children[0].textContent);
+  assert.deepEqual(suggestionNames(),['Fixture A 운동']);
+  inspectConfirmation=()=>assert.deepEqual(suggestionNames(),[],'previous member recommendations must disappear before confirmation');
   get('member').value='Fixture B';get('member').handlers.change();
   assert.equal(get('member').value,'Fixture A');assert.equal(sessionDraft.value.videos.length,1);
+  await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(suggestionNames(),['Fixture A 운동']);
   answer=true;get('member').value='Fixture B';get('member').handlers.change();
   assert.equal(get('text').value,'');assert.equal(sessionDraft.value.videos.length,0);
   assert.equal(get('record-preview').textContent,'아직 추가한 운동이 없어요.');
   assert.equal(sessionDraft.value.member,'Fixture B');
+  await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(suggestionNames(),['Fixture B 운동']);
+  get('member').value='';get('member').handlers.change();assert.deepEqual(suggestionNames(),[]);
+  get('discard').handlers.click();assert.deepEqual(suggestionNames(),[]);
   api.sessionDraft={};form.isConnected=false;({get}=await open());
   assert.equal(get('text').value,'');assert.equal(get('video-count').textContent,'0 / 4개');
 });

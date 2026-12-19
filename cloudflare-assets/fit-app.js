@@ -1645,7 +1645,12 @@
             '<section class="rounded-2xl bg-white p-6 space-y-3 text-center">' +
             '<h2 class="text-lg font-bold text-[#0F172A]">회원 연결이 필요해요</h2>' +
             '<p class="text-sm text-[#475569]">저장된 기록은 삭제되지 않았어요. 코치가 보내준 회원 전용 링크로 다시 접속해 주세요. 앱을 홈 화면에 추가할 때도 회원 전용 링크에서 추가해 주세요.</p>' +
+            '<form id="fit-install-recovery-form" class="space-y-3"><label for="fit-install-link-input" class="block text-[13px] font-bold text-[#475569]">기존 회원 전용 링크 붙여넣기</label>' +
+            '<input id="fit-install-link-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="회원 전용 링크 전체" required class="w-full rounded-xl border p-3 text-[16px]"/>' +
+            '<button type="submit" class="w-full min-h-[48px] rounded-xl bg-[#49463D] text-white font-bold">내 회원 화면 연결하기</button><p id="fit-install-recovery-status" role="status" class="text-[13px] text-[#475569]"></p></form>' +
+
             '</section>';
+          bindFitInstallRecovery();
         }
         return;
       }
@@ -5531,6 +5536,131 @@
         openFormGuideModal(item.name, item.note, item.videoUrl, item.videoId));
     }
 
+    // Install guidance is device-local and never stores credentials outside the existing member login.
+    let fitInstallPrompt = null;
+    let fitInstallDismissed = false;
+    const FIT_INSTALL_DISMISS = 'fit_install_guide_dismissed_v1';
+    window.addEventListener('beforeinstallprompt', event => {
+      if (fitInstallDevice().platform !== 'android' || fitInstallDevice().webview) return;
+      event.preventDefault();
+      fitInstallPrompt = event;
+    });
+    window.addEventListener('appinstalled', () => {
+      fitInstallPrompt = null;
+      dismissFitInstallGuide();
+      document.getElementById('fit-install-native')?.remove();
+      document.getElementById('fit-install-status')?.replaceChildren('홈 화면에서 FIT-CONNECT 아이콘을 확인해 주세요.');
+    });
+    function fitInstallDevice(ua = navigator.userAgent, platform = navigator.platform, touch = navigator.maxTouchPoints) {
+      const ios = /iPhone|iPad|iPod/i.test(ua) || (platform === 'MacIntel' && touch > 1);
+      const android = /Android/i.test(ua);
+      const webview = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|\bwv\b/i.test(ua);
+      return { platform: ios ? 'ios' : android ? 'android' : 'desktop', webview };
+    }
+    function fitIsInstalled() {
+      return navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
+    }
+    function fitShowInstallBanner() {
+      if (fitIsInstalled() || fitInstallDevice().platform === 'desktop' || fitInstallDismissed) return false;
+      try { return localStorage.getItem(FIT_INSTALL_DISMISS) !== '1'; } catch { return true; }
+    }
+    function dismissFitInstallGuide() {
+      fitInstallDismissed = true;
+      try { localStorage.setItem(FIT_INSTALL_DISMISS, '1'); } catch {}
+      document.getElementById('fit-install-banner')?.remove();
+    }
+    function fitCanGuideInstall() {
+      return state.appMode === 'member' && state.isLive && !!state.token && !state.loading && !state.dayReadError && state.mealReadVerified;
+    }
+    function renderFitInstallBanner() {
+      if (!fitCanGuideInstall() || !fitShowInstallBanner()) return '';
+      return `<section id="fit-install-banner" class="rounded-[22px] bg-[#F7F4EE] border border-[#E5DED1] p-3.5 flex items-center gap-3 shadow-sm">
+        <img src="/apple-touch-icon.png?v=20261123" alt="" width="44" height="44" class="rounded-xl shrink-0"/>
+        <div class="flex-1 min-w-0"><p class="font-extrabold text-[14px] text-[#302C26]">홈 화면에 앱처럼 추가하기</p>
+          <p class="text-[12px] text-[#625C52] mt-0.5">한 번 추가하면 아이콘으로 바로 열어요.</p>
+          <button type="button" id="fit-install-open" class="text-[13px] font-bold text-[#443C2F] underline min-h-[44px]">설치 방법 보기 ›</button>
+        </div>
+        <button type="button" id="fit-install-dismiss" aria-label="설치 안내 나중에 보기" class="shrink-0 text-[13px] text-[#625C52] font-semibold min-h-[44px]">나중에</button>
+      </section>`;
+    }
+    function fitInstallSteps(platform, webview) {
+      const ios = platform === 'ios';
+      return [
+        ...(webview ? [['↗','Safari 또는 Chrome에서 열기', '카카오톡 등에서 오른쪽 위 또는 아래의 ⋯ 메뉴를 눌러 외부 브라우저로 열어 주세요. 메뉴가 없으면 아래 링크 복사 버튼을 이용하세요.']] : []),
+        [ios ? '↑' : '⋮', ios ? 'Safari에서 공유 버튼 누르기' : 'Chrome에서 오른쪽 위 ⋮ 누르기', ios ? '화면 아래의 공유(네모 위 화살표) 버튼 또는 페이지 메뉴 → 공유를 눌러 주세요.' : '삼성 인터넷 대신 Chrome에서 열면 안내와 같은 메뉴를 찾기 쉬워요.'],
+        ['＋','홈 화면에 추가',ios ? '공유 목록을 아래로 내려 “홈 화면에 추가”를 선택하세요.' : '“홈 화면에 추가” 또는 “설치 및 바로가기 만들기”를 선택하세요.'],
+        ['✓',ios ? '추가 누르기' : '설치 또는 추가 누르기',ios ? '“웹 앱으로 열기”가 보이면 켜고 오른쪽 위 추가를 누르세요.' : '앱 이름 FIT-CONNECT를 확인하고 설치 또는 추가를 누르세요.'],
+        ['⌂','홈 화면에서 FIT-CONNECT 열기','이제 휴대폰 홈 화면의 아이콘을 눌러 운동일지를 열 수 있어요.']
+      ];
+    }
+    function openFitInstallGuide(selected) {
+      if (!fitCanGuideInstall()) return;
+      const device = fitInstallDevice();
+      const platform = selected || (device.platform === 'android' ? 'android' : 'ios');
+      const steps = fitInstallSteps(platform, device.webview);
+      openModal('앱처럼 사용하기', `<div class="space-y-3">
+        <div class="flex items-center gap-3 rounded-2xl bg-[#F7F4EE] p-3">
+          <img src="/apple-touch-icon.png?v=20261123" alt="FIT-CONNECT 아이콘" width="52" height="52" class="rounded-2xl"/>
+          <div><p class="font-extrabold text-[#302C26] text-[16px]">FIT-CONNECT</p><p class="text-[12px] text-[#625C52]">앱스토어 다운로드 없이 홈 화면에 추가해요.</p></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2" aria-label="휴대폰 종류">
+          <button type="button" data-fit-install-platform="ios" aria-pressed="${platform==='ios'}" class="min-h-[44px] rounded-xl font-bold text-[14px] ${platform==='ios'?'bg-[#49463D] text-white':'bg-[#F3F1EC] text-[#49463D]'}">아이폰 · 아이패드</button>
+          <button type="button" data-fit-install-platform="android" aria-pressed="${platform==='android'}" class="min-h-[44px] rounded-xl font-bold text-[14px] ${platform==='android'?'bg-[#49463D] text-white':'bg-[#F3F1EC] text-[#49463D]'}">갤럭시 · 안드로이드</button>
+        </div>
+        ${platform==='android' && fitInstallPrompt && !device.webview ? '<button id="fit-install-native" type="button" class="w-full min-h-[48px] rounded-xl bg-[#49463D] text-white font-bold">바로 앱 설치하기</button>' : ''}
+        <ol class="space-y-2">${steps.map(([icon,title,desc],i)=>`<li class="flex gap-3 rounded-2xl border border-[#E5DED1] p-3">
+          <div aria-hidden="true" class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-[#F3F1EC] text-[#49463D] text-[23px] font-bold">${icon}</div>
+          <div class="min-w-0"><p class="text-[14px] font-extrabold text-[#302C26]">${i+1}. ${title}</p><p class="text-[13px] text-[#625C52] leading-relaxed mt-1">${desc}</p></div></li>`).join('')}</ol>
+        <div class="rounded-xl bg-[#F7F4EE] p-3 text-[12px] text-[#625C52] space-y-2"><p>설치 후 “회원 연결이 필요해요”가 나오면 기존에 받은 회원 전용 링크를 복사해 앱의 연결 화면에 붙여넣으세요. 회원 링크는 다른 사람과 공유하지 마세요.</p>
+          <button type="button" id="fit-install-copy" class="w-full min-h-[44px] rounded-xl border border-[#CFC7BA] bg-white font-bold text-[#49463D]">내 회원 전용 링크 복사</button></div>
+        <p id="fit-install-status" role="status" class="text-[13px] text-[#49463D]"></p>
+        <button type="button" id="fit-install-done" class="w-full min-h-[48px] rounded-xl bg-[#49463D] text-white font-bold">확인했어요</button>
+      </div>`);
+      document.querySelectorAll('[data-fit-install-platform]').forEach(b => b.addEventListener('click', () => openFitInstallGuide(b.dataset.fitInstallPlatform)));
+      const status = document.getElementById('fit-install-status');
+      document.getElementById('fit-install-copy')?.addEventListener('click', async () => {
+        if (!fitCanGuideInstall()) return;
+        const ok = await copyTextSafe(memberLinkUrl(location.origin + '/', state.memberName, state.token));
+        if (status.isConnected) status.textContent = ok ? '복사했어요. Safari 또는 Chrome 주소창, 또는 앱의 연결 화면에 붙여넣으세요.' : '복사하지 못했어요. 코치가 보내준 기존 전용 링크를 복사해 주세요.';
+      });
+      document.getElementById('fit-install-native')?.addEventListener('click', async event => {
+        const prompt = fitInstallPrompt;
+        if (!prompt) return;
+        fitInstallPrompt = null;
+        event.currentTarget.disabled = true;
+        try {
+          await prompt.prompt();
+          const choice = await prompt.userChoice;
+          if (choice?.outcome === 'accepted') { dismissFitInstallGuide(); if(status.isConnected)status.textContent='설치를 선택했어요. 홈 화면의 아이콘을 확인해 주세요.'; }
+          else if(status.isConnected) status.textContent='언제든 위 안내대로 설치할 수 있어요.';
+        } catch { if(status.isConnected)status.textContent='위 안내대로 홈 화면에 추가해 주세요.'; }
+      });
+      document.getElementById('fit-install-done')?.addEventListener('click', () => { dismissFitInstallGuide(); closeModal(); });
+    }
+    function parseFitInstallMemberLink(raw, origin) {
+      try {
+        const url = new URL(String(raw || '').trim());
+        if (url.origin !== origin || url.username || url.password || !['/','/index','/index.html','/v2','/v2.html'].includes(url.pathname)) return null;
+        const fragment = new URLSearchParams(url.hash.slice(1));
+        const params = fragment.has('token') ? fragment : url.searchParams;
+        const name = (params.get('name') || params.get('member') || '').trim();
+        const token = (params.get('token') || '').trim();
+        return name && name.length <= 100 && token && token.length <= 200 ? {name,token} : null;
+      } catch { return null; }
+    }
+    function bindFitInstallRecovery() {
+      const form = document.getElementById('fit-install-recovery-form');
+      form?.addEventListener('submit', event => {
+        event.preventDefault();
+        const input = document.getElementById('fit-install-link-input');
+        const parsed = parseFitInstallMemberLink(input.value, location.origin);
+        if (!parsed) { document.getElementById('fit-install-recovery-status').textContent='FIT-CONNECT 회원 전용 링크 전체를 붙여넣어 주세요.'; return; }
+        input.value = '';
+        // The normal credential bootstrap removes the fragment and the server verifies the token.
+        location.replace(memberLinkUrl(location.origin + '/', parsed.name, parsed.token));
+      });
+    }
+
     function renderMemberView() {
       if (state.loading) {
         return `<div class="space-y-3.5"><div class="h-60 rounded-[26px] skeleton"></div><div class="grid grid-cols-2 gap-3"><div class="h-32 rounded-[22px] skeleton"></div><div class="h-32 rounded-[22px] skeleton"></div></div><div class="h-40 rounded-[24px] skeleton"></div></div>`;
@@ -5618,6 +5748,7 @@
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
             ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
+            ${renderFitInstallBanner()}
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 
@@ -5682,6 +5813,7 @@
 
 
             ${!prioritizeHomework && showMission ? missionCard : ''}
+
             <!-- Magazine always visible on member home -->
             <!-- High-Visibility FIT-CONNECT MAGAZINE -->
             <section class="rounded-[24px] p-5 bg-white shadow-[0_6px_24px_rgba(30,58,138,0.08)] border border-[#DBEAFE] space-y-3">
@@ -5694,6 +5826,7 @@
               </div>
               <div id="home-magazine-list" class="space-y-2">${renderHomeMagazine()}</div>
             </section>
+            ${fitCanGuideInstall()&&!fitIsInstalled()?'<button type="button" id="fit-install-reopen" class="w-full min-h-[44px] text-[13px] font-semibold text-[#625C52] rounded-xl bg-[#F7F4EE]">앱 설치 방법 다시 보기 ›</button>':''}
 
 
 
@@ -6346,6 +6479,10 @@
     }
 
     function bindEvents() {
+      document.getElementById('fit-install-open')?.addEventListener('click', () => openFitInstallGuide());
+      document.getElementById('fit-install-reopen')?.addEventListener('click', () => openFitInstallGuide());
+      document.getElementById('fit-install-dismiss')?.addEventListener('click', dismissFitInstallGuide);
+
       document.getElementById('btn-member-day-retry')?.addEventListener('click', () => {
         state.loading = true;
         renderAll();

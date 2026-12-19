@@ -5567,21 +5567,38 @@
     function dismissFitInstallGuide() {
       fitInstallDismissed = true;
       try { localStorage.setItem(FIT_INSTALL_DISMISS, '1'); } catch {}
-      document.getElementById('fit-install-banner')?.remove();
+      const banner = document.getElementById('fit-install-banner');
+      if (banner) {
+        banner.outerHTML = renderFitInstallBanner();
+        bindFitInstallControls();
+      }
+    }
+    function fitCanViewInstallGuide() {
+      // Instructions are public. Do not hide the shortcut on installed devices,
+      // desktop-site mode, or when the selected day's record is not verified.
+      return state.appMode === 'member' && state.isLive && !!state.token && !state.loading && !state.dayReadError;
     }
     function fitCanGuideInstall() {
-      return state.appMode === 'member' && state.isLive && !!state.token && !state.loading && !state.dayReadError && state.mealReadVerified;
+      // Copying a private member link still requires a verified member record.
+      return fitCanViewInstallGuide() && state.mealReadVerified;
     }
     function renderFitInstallBanner() {
-      if (!fitCanGuideInstall() || !fitShowInstallBanner()) return '';
-      return `<section id="fit-install-banner" class="rounded-[22px] p-3.5 flex items-center gap-3 shadow-sm fit-install-surface">
-        <img src="/apple-touch-icon.png?v=20261123" alt="" width="44" height="44" class="rounded-xl shrink-0"/>
-        <div class="flex-1 min-w-0"><p class="font-extrabold text-[14px] text-[#302C26]">홈 화면에 앱처럼 추가하기</p>
-          <p class="text-[12px] text-[#625C52] mt-0.5">아이폰·아이패드 / 갤럭시 모두 가능해요.</p>
-          <button type="button" id="fit-install-open" class="text-[13px] font-bold text-[#443C2F] underline min-h-[44px]">설치 방법 보기 ›</button>
-        </div>
-        <button type="button" id="fit-install-dismiss" aria-label="설치 안내 나중에 보기" class="shrink-0 text-[13px] text-[#625C52] font-semibold min-h-[44px]">나중에</button>
+      if (!fitCanViewInstallGuide()) return '';
+      const expanded = fitShowInstallBanner();
+      return `<section id="fit-install-banner" class="fit-install-entry fit-install-surface">
+        <img src="/apple-touch-icon.png?v=20261123" alt="" width="40" height="40"/>
+        <button type="button" id="fit-install-reopen" class="fit-install-entry-link">
+          <strong>${expanded ? '홈 화면에 앱처럼 추가하기' : '앱 설치 방법'}</strong>
+          <span>아이폰 · 아이패드 · 갤럭시 모두 가능</span>
+        </button>
+        <button type="button" id="fit-install-open" class="fit-install-entry-action" aria-label="앱 설치 방법 보기">방법 보기 ›</button>
+        ${expanded ? '<button type="button" id="fit-install-dismiss" aria-label="설치 안내 간단히 보기" class="fit-install-entry-dismiss">나중에</button>' : ''}
       </section>`;
+    }
+    function bindFitInstallControls() {
+      document.getElementById('fit-install-open')?.addEventListener('click', () => openFitInstallGuide());
+      document.getElementById('fit-install-reopen')?.addEventListener('click', () => openFitInstallGuide());
+      document.getElementById('fit-install-dismiss')?.addEventListener('click', dismissFitInstallGuide);
     }
     function fitInstallSteps(platform, webview) {
       const ios = platform === 'ios';
@@ -5594,7 +5611,7 @@
       ];
     }
     function openFitInstallGuide(selected) {
-      if (!fitCanGuideInstall()) return;
+      if (!fitCanViewInstallGuide()) return;
       const device = fitInstallDevice();
       const platform = selected || (device.platform === 'android' ? 'android' : 'ios');
       const steps = fitInstallSteps(platform, device.webview);
@@ -5613,7 +5630,7 @@
           <div aria-hidden="true" class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-[#F3F1EC] text-[#49463D] text-[23px] font-bold">${icon}</div>
           <div class="min-w-0"><p class="text-[14px] font-extrabold text-[#302C26]">${i+1}. ${title}</p><p class="text-[13px] text-[#625C52] leading-relaxed mt-1">${desc}</p></div></li>`).join('')}</ol>
         <div class="rounded-xl bg-[#F7F4EE] p-3 text-[12px] text-[#625C52] space-y-2"><p>설치 후 “회원 연결이 필요해요”가 나오면 기존에 받은 회원 전용 링크를 복사해 앱의 연결 화면에 붙여넣으세요. 회원 링크는 다른 사람과 공유하지 마세요.</p>
-          <button type="button" id="fit-install-copy" class="w-full min-h-[44px] rounded-xl border border-[#CFC7BA] bg-white font-bold text-[#49463D]">내 회원 전용 링크 복사</button></div>
+          ${fitCanGuideInstall()?'<button type="button" id="fit-install-copy" class="w-full min-h-[44px] rounded-xl border border-[#CFC7BA] bg-white font-bold text-[#49463D]">내 회원 전용 링크 복사</button>':''}</div>
         <p id="fit-install-status" role="status" class="text-[13px] text-[#49463D]"></p>
         <button type="button" id="fit-install-done" class="fit-install-primary">확인했어요</button>
       </div>`);
@@ -5748,8 +5765,8 @@
         return `
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
-            ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
             ${renderFitInstallBanner()}
+            ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 
@@ -5827,7 +5844,7 @@
               </div>
               <div id="home-magazine-list" class="space-y-2">${renderHomeMagazine()}</div>
             </section>
-            ${fitCanGuideInstall()&&!fitIsInstalled()?'<button type="button" id="fit-install-reopen" class="w-full min-h-[44px] text-[13px] font-semibold text-[#625C52] rounded-xl bg-[#F7F4EE]">앱 설치 방법 다시 보기 ›</button>':''}
+
 
 
 
@@ -6480,9 +6497,7 @@
     }
 
     function bindEvents() {
-      document.getElementById('fit-install-open')?.addEventListener('click', () => openFitInstallGuide());
-      document.getElementById('fit-install-reopen')?.addEventListener('click', () => openFitInstallGuide());
-      document.getElementById('fit-install-dismiss')?.addEventListener('click', dismissFitInstallGuide);
+      bindFitInstallControls();
 
       document.getElementById('btn-member-day-retry')?.addEventListener('click', () => {
         state.loading = true;

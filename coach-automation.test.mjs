@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import {recordFeedbackDraft} from './cloudflare-assets/fit-coach-detail.mjs';
+const exerciseSuggestionSource=fs.readFileSync('cloudflare-assets/fit-exercise-suggestions.mjs','utf8').replace(/export function /g,'function ');
 const source=fs.readFileSync('cloudflare-worker.js','utf8');
 const date='2026-12-14';
 const key='internal/coach-automation/latest-v1.json';
@@ -156,7 +157,7 @@ test('quick registration clears stale AI results and consent only when video att
     option:(label,value)=>({label,value}),appendQuickVideos,approvedVisionSuggestion,
     parseWorkout:()=>({exercises:[{name:'A'},{name:'B'}]}),quickWorkoutText:()=>'',videoVisionStrip:async()=> 'fixture',api
   };
-  vm.runInNewContext('function openCoachQuickRegistration(api) {'+code+'\nopenCoachQuickRegistration(api);',context);
+  vm.runInNewContext(exerciseSuggestionSource+'\nfunction openCoachQuickRegistration(api) {'+code+'\nopenCoachQuickRegistration(api);',context);
   await Promise.resolve();
   const album=get('video'),camera=get('camera'),consent=get('vision-consent'),result=get('vision-result');
   const row=index=>get('target-label').children[index];
@@ -211,7 +212,7 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
     const controls=new Map([['reps',new Control('12')],['count',new Control('3')]]);
     const get=name=>{if(!controls.has(name))controls.set(name,new Control());return controls.get(name);};
     const form=new Control();form.isConnected=true;form.querySelector=selector=>get(selector.replace('#coach-quick-',''));
-    vm.runInNewContext('function openCoachQuickRegistration(api) {'+code+'\nopenCoachQuickRegistration(api);',{
+    vm.runInNewContext(exerciseSuggestionSource+'\nfunction openCoachQuickRegistration(api) {'+code+'\nopenCoachQuickRegistration(api);',{
       document:{getElementById:()=>form,createElement:()=>new Control()},option:(label,value)=>({label,value}),
       appendQuickVideos,approvedVisionSuggestion,quickWorkoutText,quickExerciseLine,appendQuickExercise,parseWorkout,Event:class{constructor(type){this.type=type;}},confirm:()=>answer,api
     });

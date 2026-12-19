@@ -3981,9 +3981,39 @@
     // Never infer that a self-uploaded clip or an arbitrary exercise-library clip was a PT lesson.
     function getHomeworkPtGuides(name, date, insights) {
       if (insights?.scheduleAsOf !== date) return [];
-      const key = String(name || '').trim().toLowerCase().replace(/\s+/g, '');
-      const guides = key && Object.prototype.hasOwnProperty.call(insights.ptVideoGuides || {}, key) ? insights.ptVideoGuides[key] : [];
-      return Array.isArray(guides) ? guides.filter(g => g && /^\d{4}-\d{2}-\d{2}$/.test(g.date) && g.date < date && (g.videoId || g.videoUrl)) : [];
+      const exact = value => String(value || '').trim().toLowerCase().replace(/\s+/g, '');
+      const aliasKey = value => exact(value).normalize('NFKC').replace(/[\s_-]+/g, '');
+      // Only explicit equivalent names are interchangeable. Never use substring/fuzzy
+      // matches: front, goblet, smith, hack, unilateral and other distinct variants
+      // must not silently receive a back-squat clip.
+      const groups = [
+        ['스쿼트','백스쿼트','바벨스쿼트','바벨백스쿼트','squat','backsquat','barbellsquat','barbellbacksquat'],
+        ['프론트스쿼트','바벨프론트스쿼트','frontsquat','barbellfrontsquat'],
+        ['고블릿스쿼트','gobletsquat'],
+        ['스미스스쿼트','스미스머신스쿼트','smithsquat','smithmachinesquat'],
+        ['핵스쿼트','hack스쿼트','hacksquat'],
+        ['벤치프레스','바벨벤치프레스','플랫벤치프레스','플랫바벨벤치프레스','benchpress','barbellbenchpress','flatbenchpress','flatbarbellbenchpress'],
+        ['랫풀다운','렛풀다운','랫풀','렛풀','latpulldown'],
+        ['푸쉬업','푸시업','pushup','pressup'],
+        ['힙쓰러스트','힙스러스트','hipthrust'],
+        ['루마니안데드리프트','루마니안데드','romaniandeadlift','rdl'],
+        ['사이드레터럴레이즈','사이드래터럴레이즈','측면레터럴레이즈','sidelateralraise','lateralraise']
+      ];
+      const key = exact(name);
+      if (!key) return [];
+      const group = groups.find(names => names.includes(aliasKey(name)));
+      const matches = Object.entries(insights.ptVideoGuides || {})
+        .filter(([candidate]) => candidate === key || (group && group.includes(aliasKey(candidate))))
+        .flatMap(([, guides]) => Array.isArray(guides) ? guides : [])
+        .filter(g => g && /^\d{4}-\d{2}-\d{2}$/.test(g.date) && g.date < date && (g.videoId || g.videoUrl))
+        .sort((a,b) => b.date.localeCompare(a.date));
+      const seen = new Set();
+      return matches.filter(g => {
+        const identity = g.videoId || g.videoUrl;
+        if (seen.has(identity)) return false;
+        seen.add(identity);
+        return true;
+      }).slice(0,8);
     }
 
     async function openFormGuideModal(title, note, videoUrl, videoId, exerciseName = title, ptGuides = [], selectedGuide = -1, homeworkNote = note) {

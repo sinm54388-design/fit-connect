@@ -233,9 +233,14 @@ test('live PT composer steps numbers, maps camera to selected exercise, and rest
   get('weight-plus').handlers.click();
   historyResolve({status:'success',previous:{'랫풀다운':{date:'2026-01-01',weight:'40',reps:'8'}}});
   await stale;assert.equal(get('weight').value,'7.5');
+  get('count').value='3';
   const previous=get('previous').handlers.click();
-  historyResolve({status:'success',previous:{'랫풀다운':{date:'2026-01-01',weight:'40',reps:'8'}}});
-  await previous;assert.equal(get('weight').value,'40');assert.equal(get('reps').value,'8');
+  historyResolve({status:'success',previous:{'랫풀다운':{date:'2026-01-01',weight:'40',reps:'8',sets:'4',type:'pt'}}});
+  await previous;assert.equal(get('weight').value,'40');assert.equal(get('reps').value,'8');assert.equal(get('count').value,'4');
+  assert.match(get('history-hint').textContent,/4세트/);
+  const mixed=get('previous').handlers.click();
+  historyResolve({status:'success',previous:{'랫풀다운':{date:'2026-01-02',weight:'70',reps:'5',mixed:true}}});
+  await mixed;assert.equal(get('weight').value,'40');assert.match(get('history-hint').textContent,/세트/);
   const file={name:'synthetic.mp4',size:100,type:'video/mp4'};
   get('camera').files=[file];get('camera').handlers.change();
   assert.equal(sessionDraft.value.videos[0].exercise,'랫풀다운');

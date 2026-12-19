@@ -583,7 +583,10 @@ async function buildWorkoutHistory(supaGet,memberId,date,month) {
       if(day>=date)continue;
       for(const r of done) {
         const name=String(r.name||'').trim().toLowerCase();
-        if(name&&!previous[name])previous[name]={date:day,weight:String(r.weight||''),reps:String(r.reps||'')};
+        if(name&&!Object.hasOwn(previous,name)){
+          const ref=routineReference(r,day),g=ref.groups[0];
+          Object.defineProperty(previous,name,{enumerable:true,value:{date:day,weight:String(ref.groups.length===1?g.weight:r.weight??''),reps:String(ref.groups.length===1?g.reps:r.reps??''),sets:ref.groups.length===1?String(ref.sets):'',mixed:ref.groups.length>1,type:ref.type,completed:ref.completed,groups:ref.groups}});
+        }
       }
     }
     if(rows.length<pageSize)break;
@@ -689,8 +692,13 @@ function buildMemberInsights(rows,date) {
       const weight=Math.max(routineWeight,setWeight);
       const reps=Number((setWeight>=routineWeight&&setWeight?topSet.reps:null)||r.reps);
       const previous=exerciseLibrary.get(key);
+      const reference=d<date?routineReference(r,d):null;
+      const lastPtRecord=reference?.type==='pt'?reference:previous?.lastPtRecord||null;
+      // Prefer the last personal workout with a completed set over an uncompleted assignment.
+      const oldHomework=previous?.lastHomeworkRecord||null;
+      const lastHomeworkRecord=reference?.type==='homework'&&(reference.completed>0||!(oldHomework?.completed>0))?reference:oldHomework;
       exerciseLibrary.set(key,{
-        name,lastDate:d,lastPtDate:r.routineType!=='homework'?d:(previous?.lastPtDate||''),lastWeight:weight||'',
+        name,lastDate:d,lastPtRecord,lastHomeworkRecord,lastPtDate:r.routineType!=='homework'?d:(previous?.lastPtDate||''),lastWeight:weight||'',
         lastReps:Number.isFinite(reps)&&reps>0?reps:'',
         bestWeight:Math.max(weight,previous?.bestWeight||0)||'',
         note:String(r.note||'').trim().slice(0,1000)||previous?.note||'',
@@ -725,6 +733,28 @@ function buildMemberInsights(rows,date) {
     monthly:{month,previousMonth:prevMonth,current:monthlyStat(monthly.current),
       previous:monthlyStat(monthly.previous),inbodyChange:null},
     progress:exercises,exerciseLibrary:[...exerciseLibrary.values()],ptVideoGuides:Object.fromEntries(ptVideoGuides),workoutDays:[...monthly.current.days].filter(day=>day<=date).sort()};
+}
+// Bounded, faithful reference for past routine prescriptions. Missing values stay missing.
+function routineReference(r,date) {
+  const number=(value,min,max,integer=false)=>{
+    if(value==null||String(value).trim()==='')return '';
+    const n=Number(value);
+    return Number.isFinite(n)&&n>=min&&n<=max&&(!integer||Number.isInteger(n))?n:'';
+  };
+  const details=Array.isArray(r.setDetails)?r.setDetails.slice(0,30):[];
+  const count=details.length||number(r.sets,1,30,true)||(Array.isArray(r.completedSets)&&r.completedSets.length<=30?r.completedSets.length:0);
+  const rows=details.length?details:Array.from({length:count},()=>({weight:r.weight,reps:r.reps}));
+  const groups=[];
+  for(const set of rows){
+    const weight=number(set?.weight,0,1500),reps=number(set?.reps,1,100,true);
+    const last=groups[groups.length-1];
+    if(last&&last.weight===weight&&last.reps===reps)last.sets++;
+    else groups.push({weight,reps,sets:1});
+  }
+  // In old entries, the count may be unknown but the stored numbers are useful.
+  if(!groups.length)groups.push({weight:number(r.weight,0,1500),reps:number(r.reps,1,100,true),sets:0});
+  const completed=Array.isArray(r.completedSets)?r.completedSets.slice(0,count||30).filter(Boolean).length:null;
+  return {date,type:r.routineType==='homework'?'homework':'pt',sets:count||'',completed,groups};
 }
 async function handleRecords(request,env) {
   const requestStarted=performance.now();
@@ -1687,7 +1717,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '00f4b0e76cafadb8'],
+  ['/fit-app.js', 'd4e4535c402e5cf8'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

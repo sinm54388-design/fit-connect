@@ -3977,12 +3977,22 @@
       `;
     }
 
-    async function openFormGuideModal(title, note, videoUrl, videoId, exerciseName = title) {
+    // PT video references are supplied by the authenticated, date-scoped insights response.
+    // Never infer that a self-uploaded clip or an arbitrary exercise-library clip was a PT lesson.
+    function getHomeworkPtGuides(name, date, insights) {
+      if (insights?.scheduleAsOf !== date) return [];
+      const key = String(name || '').trim().toLowerCase().replace(/\s+/g, '');
+      const guides = key && Object.prototype.hasOwnProperty.call(insights.ptVideoGuides || {}, key) ? insights.ptVideoGuides[key] : [];
+      return Array.isArray(guides) ? guides.filter(g => g && /^\d{4}-\d{2}-\d{2}$/.test(g.date) && g.date < date && (g.videoId || g.videoUrl)) : [];
+    }
+
+    async function openFormGuideModal(title, note, videoUrl, videoId, exerciseName = title, ptGuides = [], selectedGuide = -1, homeworkNote = note) {
       const profile = getExerciseProfile(exerciseName);
       const muscleLabel = muscles => muscles.map(muscle => EXERCISE_MUSCLE_LABELS[muscle]).join(' · ');
       const resolvedUrl = String(videoId || '').startsWith('direct:') ? '' : String(videoUrl || '').trim();
       openModal(`자극 근육 · 자세 가이드`, `
         <div class="space-y-4">
+          ${ptGuides.length ? `<div class="rounded-2xl bg-[#EFF6FF] p-3 space-y-2"><label for="fg-pt-guide" class="block text-[12px] font-bold text-[#1D4ED8]">지난 PT 수업 영상</label><select id="fg-pt-guide" class="w-full rounded-xl bg-white p-2.5 text-[13px] font-bold">${selectedGuide < 0 ? '<option selected disabled value="-1">현재 연결된 영상</option>' : ''}${ptGuides.map((g,i)=>`<option value="${i}" ${i===selectedGuide?'selected':''}>${escapeHtml(g.date)} PT 수업${i===0?' · 최근':''}</option>`).join('')}</select></div>` : ''}
           <div id="fg-video-slot">${resolvedUrl ? buildVideoPlayerHtml(resolvedUrl) : (videoId ? '<div class="p-4 rounded-2xl bg-[#F4F6F9] text-center text-[12px] font-bold text-[#1D4ED8]">🎬 영상을 불러오는 중...</div>' : '')}</div>
           <div class="p-4 rounded-[24px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
@@ -4017,6 +4027,10 @@
         </div>
       `);
       document.getElementById('btn-close-guide').addEventListener('click', closeModal);
+      document.getElementById('fg-pt-guide')?.addEventListener('change', e => {
+        const index = Number(e.target.value), guide = ptGuides[index];
+        if (guide) void openFormGuideModal(title, homeworkNote || guide.note || '', guide.videoUrl, guide.videoId, exerciseName, ptGuides, index, homeworkNote);
+      });
       const slot = document.getElementById('fg-video-slot');
       if (slot && (resolvedUrl || (videoId && state.isLive))) {
         const member = state.memberName, date = state.selectedDate;
@@ -5755,20 +5769,23 @@
                   const ownVideoId = r.videoId || r.demoKey || '';
                   const ownVideoUrl = r.videoUrl || '';
                   const matchingVideo = (state.directVideos || []).filter(v => v.id && (!v.state || v.state === 'ready') && [v.name, v.question].some(n => n && normKey(n) === normKey(r.name))).sort((a,b) => (Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0))[0];
-                  const guideVideoId = ownVideoId || (!ownVideoUrl && (matchingVideo?.id || libMatch?.videoId)) || '';
-                  const guideVideoUrl = ownVideoUrl || (!guideVideoId && libMatch?.videoUrl) || '';
+                  const ptGuides = isHw ? getHomeworkPtGuides(r.name, state.selectedDate, state.insights) : [];
+                  const priorGuide = !ownVideoId && !ownVideoUrl ? ptGuides[0] : null;
+                  const guideVideoId = ownVideoId || (!ownVideoUrl && (isHw ? priorGuide?.videoId : matchingVideo?.id || libMatch?.videoId)) || '';
+                  const guideVideoUrl = ownVideoUrl || (!guideVideoId && (isHw ? priorGuide?.videoUrl : libMatch?.videoUrl)) || '';
+                  const guideNote = r.note || (isHw ? priorGuide?.note : libMatch?.note) || '';
                   const showPrevBadge = libMatch && libMatch.lastWeight && libMatch.lastDate && libMatch.lastDate < state.selectedDate;
                   return `
                     <div class="p-3.5 rounded-2xl bg-[#F4F6F9] flex items-start justify-between gap-2">
-                      <button type="button" data-gtitle="${escapeHtml(r.name || '운동')}" data-gnote="${escapeHtml(r.note || libMatch?.note || '')}" data-gvid="${escapeHtml(guideVideoUrl)}" data-gvidid="${escapeHtml(guideVideoId)}" class="routine-guide-btn tap-scale flex-1 min-w-0 text-left">
+                      <button type="button" data-gtitle="${escapeHtml(r.name || '운동')}" data-gnote="${escapeHtml(guideNote)}" data-guide-ridx="${i}" data-guide-pt="${priorGuide ? '0' : '-1'}" data-gvid="${escapeHtml(guideVideoUrl)}" data-gvidid="${escapeHtml(guideVideoId)}" class="routine-guide-btn tap-scale flex-1 min-w-0 text-left">
                         <div class="flex items-center gap-1.5 flex-wrap">
                           <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isHw ? 'bg-[#F0FDFA] text-[#0F766E]' : 'bg-[#EFF6FF] text-[#1D4ED8]'}">${isHw ? '개인운동' : 'PT 수업'}</span>
                           <p class="text-[14px] font-bold text-[#111827]">${String(i + 1).padStart(2, '0')}. ${escapeHtml(r.name || '운동')}</p>
                         </div>
                         ${showPrevBadge ? `<p class="text-[11px] font-bold text-[#0F766E] mt-1">📌 직전 참고: ${escapeHtml(libMatch.lastWeight)}kg${libMatch.lastReps ? '×' + escapeHtml(libMatch.lastReps) + '회' : ''} (${escapeHtml(libMatch.lastDate.slice(5))})</p>` : ''}
                         <p class="text-[12px] font-semibold text-[#475569] mt-1">${escapeHtml(r.weight||r.setDetails?.[0]?.weight||'—')}kg · ${escapeHtml(r.reps||r.setDetails?.[0]?.reps||'12')}회 · ${Math.max(1,Number(r.sets)||r.completedSets?.length||3)}세트</p>
-                        ${String(r.note || '').trim() ? `<div class="mt-2 rounded-xl bg-[#EFF6FF] p-2.5"><span class="text-[11px] font-bold text-[#1D4ED8]">코치 핵심 큐잉</span><p class="text-[13px] font-semibold text-[#111827] mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(r.note)}</p></div>` : ''}
-                        ${guideVideoId || guideVideoUrl ? '<span class="inline-block mt-1.5 text-[11px] font-bold text-[#1D4ED8]">자세 · 영상 보기 ›</span>' : '<span class="inline-block mt-1.5 text-[11px] font-bold text-[#1D4ED8]">자세 보기 ›</span>'}
+                        ${String(r.note || (isHw ? priorGuide?.note : '') || '').trim() ? `<div class="mt-2 rounded-xl bg-[#EFF6FF] p-2.5"><span class="text-[11px] font-bold text-[#1D4ED8]">${r.note?'코치 핵심 큐잉':'지난 PT 핵심 큐잉'}</span><p class="text-[13px] font-semibold text-[#111827] mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(r.note || priorGuide?.note || '')}</p></div>` : ''}
+                        ${priorGuide ? `<div class="mt-2 rounded-xl bg-white border border-[#DBEAFE] p-2.5 flex items-center gap-2"><span aria-hidden="true" class="shrink-0 w-8 h-8 rounded-lg hero-navy text-white flex items-center justify-center">▶</span><div class="min-w-0"><span class="block text-[12px] font-extrabold text-[#1D4ED8]">지난 PT 수업 영상 보기 ›</span><span class="block text-[11px] text-[#475569]">${escapeHtml(priorGuide.date)} 수업${ptGuides.length>1?' · 이전 영상 '+(ptGuides.length-1)+'개':''}</span></div></div>` : guideVideoId || guideVideoUrl ? '<span class="inline-block mt-1.5 text-[11px] font-bold text-[#1D4ED8]">자세 · 영상 보기 ›</span>' : '<span class="inline-block mt-1.5 text-[11px] font-bold text-[#1D4ED8]">자세 보기 ›</span>'}
                       </button>
                       ${isHw ? `
                       <div class="shrink-0 mt-1 flex flex-col gap-1.5">
@@ -6545,7 +6562,11 @@
       });
 
       document.querySelectorAll('.routine-guide-btn').forEach(b => {
-        b.addEventListener('click', () => openFormGuideModal(b.dataset.gtitle, b.dataset.gnote, b.dataset.gvid, b.dataset.gvidid));
+        b.addEventListener('click', () => {
+          const routine = state.record.routines?.[Number(b.dataset.guideRidx)];
+          const guides = routine?.routineType === 'homework' ? getHomeworkPtGuides(routine.name,state.selectedDate,state.insights) : [];
+          void openFormGuideModal(b.dataset.gtitle, b.dataset.gnote, b.dataset.gvid, b.dataset.gvidid, b.dataset.gtitle, guides, Number(b.dataset.guidePt), routine?.note || '');
+        });
       });
 
       document.querySelectorAll('[data-video-part], [data-video-more]').forEach(button => {

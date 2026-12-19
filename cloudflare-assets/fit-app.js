@@ -1647,7 +1647,7 @@
             '<p class="text-sm text-[#475569]">저장된 기록은 삭제되지 않았어요. 코치가 보내준 회원 전용 링크로 다시 접속해 주세요. 앱을 홈 화면에 추가할 때도 회원 전용 링크에서 추가해 주세요.</p>' +
             '<form id="fit-install-recovery-form" class="space-y-3"><label for="fit-install-link-input" class="block text-[13px] font-bold text-[#475569]">기존 회원 전용 링크 붙여넣기</label>' +
             '<input id="fit-install-link-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="회원 전용 링크 전체" required class="w-full rounded-xl border p-3 text-[16px]"/>' +
-            '<button type="submit" class="w-full min-h-[48px] rounded-xl bg-[#49463D] text-white font-bold">내 회원 화면 연결하기</button><p id="fit-install-recovery-status" role="status" class="text-[13px] text-[#475569]"></p></form>' +
+            '<button type="submit" class="fit-install-primary">내 회원 화면 연결하기</button><p id="fit-install-recovery-status" role="status" class="text-[13px] text-[#475569]"></p></form>' +
 
             '</section>';
           bindFitInstallRecovery();
@@ -5574,10 +5574,10 @@
     }
     function renderFitInstallBanner() {
       if (!fitCanGuideInstall() || !fitShowInstallBanner()) return '';
-      return `<section id="fit-install-banner" class="rounded-[22px] bg-[#F7F4EE] border border-[#E5DED1] p-3.5 flex items-center gap-3 shadow-sm">
+      return `<section id="fit-install-banner" class="rounded-[22px] p-3.5 flex items-center gap-3 shadow-sm fit-install-surface">
         <img src="/apple-touch-icon.png?v=20261123" alt="" width="44" height="44" class="rounded-xl shrink-0"/>
         <div class="flex-1 min-w-0"><p class="font-extrabold text-[14px] text-[#302C26]">홈 화면에 앱처럼 추가하기</p>
-          <p class="text-[12px] text-[#625C52] mt-0.5">한 번 추가하면 아이콘으로 바로 열어요.</p>
+          <p class="text-[12px] text-[#625C52] mt-0.5">아이폰·아이패드 / 갤럭시 모두 가능해요.</p>
           <button type="button" id="fit-install-open" class="text-[13px] font-bold text-[#443C2F] underline min-h-[44px]">설치 방법 보기 ›</button>
         </div>
         <button type="button" id="fit-install-dismiss" aria-label="설치 안내 나중에 보기" class="shrink-0 text-[13px] text-[#625C52] font-semibold min-h-[44px]">나중에</button>
@@ -5598,23 +5598,24 @@
       const device = fitInstallDevice();
       const platform = selected || (device.platform === 'android' ? 'android' : 'ios');
       const steps = fitInstallSteps(platform, device.webview);
-      openModal('앱처럼 사용하기', `<div class="space-y-3">
-        <div class="flex items-center gap-3 rounded-2xl bg-[#F7F4EE] p-3">
+      openModal('앱처럼 사용하기', `<div class="space-y-3 fit-install-guide">
+        <div class="flex items-center gap-3 rounded-2xl p-3 fit-install-surface">
           <img src="/apple-touch-icon.png?v=20261123" alt="FIT-CONNECT 아이콘" width="52" height="52" class="rounded-2xl"/>
-          <div><p class="font-extrabold text-[#302C26] text-[16px]">FIT-CONNECT</p><p class="text-[12px] text-[#625C52]">앱스토어 다운로드 없이 홈 화면에 추가해요.</p></div>
+          <div><p class="font-extrabold text-[#302C26] text-[16px]">FIT-CONNECT</p><p class="text-[12px] text-[#625C52]">아이폰·아이패드와 갤럭시 모두 이용할 수 있어요.</p></div>
         </div>
-        <div class="grid grid-cols-2 gap-2" aria-label="휴대폰 종류">
-          <button type="button" data-fit-install-platform="ios" aria-pressed="${platform==='ios'}" class="min-h-[44px] rounded-xl font-bold text-[14px] ${platform==='ios'?'bg-[#49463D] text-white':'bg-[#F3F1EC] text-[#49463D]'}">아이폰 · 아이패드</button>
-          <button type="button" data-fit-install-platform="android" aria-pressed="${platform==='android'}" class="min-h-[44px] rounded-xl font-bold text-[14px] ${platform==='android'?'bg-[#49463D] text-white':'bg-[#F3F1EC] text-[#49463D]'}">갤럭시 · 안드로이드</button>
+        <p class="fit-install-device-label">사용하는 휴대폰을 선택해 주세요</p>
+        <div class="fit-install-platforms" role="group" aria-label="휴대폰 종류">
+          <button type="button" data-fit-install-platform="ios" aria-pressed="${platform==='ios'}" class="fit-install-platform"><strong>아이폰 · 아이패드</strong><span>Safari 설치 방법</span></button>
+          <button type="button" data-fit-install-platform="android" aria-pressed="${platform==='android'}" class="fit-install-platform"><strong>갤럭시 · 안드로이드</strong><span>Chrome 설치 방법</span></button>
         </div>
-        ${platform==='android' && fitInstallPrompt && !device.webview ? '<button id="fit-install-native" type="button" class="w-full min-h-[48px] rounded-xl bg-[#49463D] text-white font-bold">바로 앱 설치하기</button>' : ''}
+        ${platform==='android' && fitInstallPrompt && !device.webview ? '<button id="fit-install-native" type="button" class="fit-install-primary">바로 앱 설치하기</button>' : ''}
         <ol class="space-y-2">${steps.map(([icon,title,desc],i)=>`<li class="flex gap-3 rounded-2xl border border-[#E5DED1] p-3">
           <div aria-hidden="true" class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-[#F3F1EC] text-[#49463D] text-[23px] font-bold">${icon}</div>
           <div class="min-w-0"><p class="text-[14px] font-extrabold text-[#302C26]">${i+1}. ${title}</p><p class="text-[13px] text-[#625C52] leading-relaxed mt-1">${desc}</p></div></li>`).join('')}</ol>
         <div class="rounded-xl bg-[#F7F4EE] p-3 text-[12px] text-[#625C52] space-y-2"><p>설치 후 “회원 연결이 필요해요”가 나오면 기존에 받은 회원 전용 링크를 복사해 앱의 연결 화면에 붙여넣으세요. 회원 링크는 다른 사람과 공유하지 마세요.</p>
           <button type="button" id="fit-install-copy" class="w-full min-h-[44px] rounded-xl border border-[#CFC7BA] bg-white font-bold text-[#49463D]">내 회원 전용 링크 복사</button></div>
         <p id="fit-install-status" role="status" class="text-[13px] text-[#49463D]"></p>
-        <button type="button" id="fit-install-done" class="w-full min-h-[48px] rounded-xl bg-[#49463D] text-white font-bold">확인했어요</button>
+        <button type="button" id="fit-install-done" class="fit-install-primary">확인했어요</button>
       </div>`);
       document.querySelectorAll('[data-fit-install-platform]').forEach(b => b.addEventListener('click', () => openFitInstallGuide(b.dataset.fitInstallPlatform)));
       const status = document.getElementById('fit-install-status');

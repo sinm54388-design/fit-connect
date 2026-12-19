@@ -40,3 +40,33 @@ assert.equal(context.buildMemberInsights([row('2026-12-18',[{name:'레그프레�
 assert.ok(app.includes('지난 PT 수업 영상 보기'));
 assert.ok(app.includes('id="fg-pt-guide"'));
 console.log('PASS: prior PT only, newest order, dedup, exact name, date guard, own member input, bounded history, URL-only legacy reference, card and chooser wiring');
+
+const aliasRows=[
+ row('2026-12-10',[r('스쿼트','s1'),r('프론트 스쿼트','front')]),
+ row('2026-12-11',[r('바벨 백스쿼트','s2'),r('스미스 머신 스쿼트','smith')]),
+ row('2026-12-12',[r('Barbell Back Squat','s3'),r('핵 스쿼트','hack')]),
+ row('2026-12-13',[r('바벨 스쿼트','s2'),r('고블릿 스쿼트','goblet')]),
+ row('2026-12-14',[r('바벨스쿼트','self','homework')]),
+ row('2026-12-15',[r('인클라인 벤치프레스','incline'),r('바벨 벤치 프레스','flat')]),
+ row('2026-12-19',[r('백스쿼트','same-day')])
+];
+const aliasInsights=JSON.parse(JSON.stringify(context.buildMemberInsights(aliasRows,date)));
+aliasInsights.scheduleAsOf=date;
+const ids=name=>Array.from(context.getHomeworkPtGuides(name,date,aliasInsights),g=>g.videoId);
+for(const name of ['스쿼트','백 스쿼트','바벨 스쿼트','바벨 백스쿼트','BARBELL BACK SQUAT','barbell-back-squat']){
+ assert.deepEqual(ids(name),['s2','s3','s1'],name);
+}
+assert.deepEqual(ids('프론트 스쿼트'),['front']);
+assert.deepEqual(ids('고블릿스쿼트'),['goblet']);
+assert.deepEqual(ids('스미스 스쿼트'),['smith']);
+assert.deepEqual(ids('핵 스쿼트'),['hack']);
+assert.deepEqual(ids('불가리안 스플릿 스쿼트'),[]);
+assert.deepEqual(ids('덤벨 스쿼트'),[]);
+assert.deepEqual(ids('벤치프레스'),['flat']);
+assert.deepEqual(ids('인클라인 벤치프레스'),['incline']);
+const mixed=Array.from({length:12},(_,i)=>row('2026-12-'+String(i+1).padStart(2,'0'),[r(i%2?'스쿼트':'바벨 스쿼트','mix'+i)]));
+const mixedInsights=JSON.parse(JSON.stringify(context.buildMemberInsights(mixed,date)));
+mixedInsights.scheduleAsOf=date;
+assert.equal(context.getHomeworkPtGuides('바벨 백스쿼트',date,mixedInsights).length,8);
+assert.equal(context.getHomeworkPtGuides('바벨 백스쿼트',date,mixedInsights)[0].videoId,'mix11');
+console.log('PASS: squat aliases, newest cross-alias order, deduplication, variation isolation, flat/incline separation and aggregate cap');

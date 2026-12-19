@@ -53,3 +53,21 @@ test('recovery accepts only same-origin member links and never accepts a bare UR
   for (const invalid of [origin, 'https://evil.example/#name=Test&token=sample',origin+'/api/records#name=Test&token=sample',origin+'/#name=Test',origin+'/#token=sample',origin+'/#name=Test&token='+ 'x'.repeat(201),'javascript:alert(1)']) assert.equal(parse(invalid),null);
   assert.match(app,/location.replace\(memberLinkUrl\(location.origin \+ '\/', parsed.name, parsed.token\)\)/);
 });
+test('both device choices are visible in either guide, with explicit contrast and narrow-screen layout',()=>{
+  const h=harness('Android Chrome');
+  let html='';
+  h.context.openModal=(_,markup)=>{html=markup;};
+  h.context.document.querySelectorAll=()=>[];
+  for (const platform of ['android','ios']) {
+    h.context.openFitInstallGuide(platform);
+    assert.match(html,/data-fit-install-platform="ios"[^>]+>\s*<strong>아이폰 · 아이패드<\/strong>/);
+    assert.match(html,/data-fit-install-platform="android"[^>]+>\s*<strong>갤럭시 · 안드로이드<\/strong>/);
+    assert.match(html,/아이폰·아이패드와 갤럭시 모두 이용할 수 있어요/);
+    assert.match(html,new RegExp('data-fit-install-platform="'+platform+'" aria-pressed="true"'));
+  }
+  const css=fs.readFileSync('cloudflare-assets/index.html','utf8');
+  assert.match(css,/\.fit-install-platforms\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(css,/\.fit-install-platform\s*\{[^}]*color: #302C26; background: #F7F4EE/);
+  assert.match(css,/\.fit-install-platform\[aria-pressed="true"\]\s*\{[^}]*color: #FFFFFF; background: #49463D/);
+  assert.match(css,/@media \(max-width: 340px\).*grid-template-columns: 1fr/);
+});

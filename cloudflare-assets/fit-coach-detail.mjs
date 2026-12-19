@@ -1,4 +1,4 @@
-import { buildExerciseSuggestions, mountExerciseSuggestions } from './fit-exercise-suggestions.mjs?v=1';
+import { buildExerciseSuggestions, mountExerciseSuggestions } from './fit-exercise-suggestions.mjs?v=2';
 export function homeworkProgress(routine) {
   const total = Math.max(1, Number(routine.sets) || routine.completedSets?.length || 3);
   const done = (Array.isArray(routine.completedSets) ? routine.completedSets : []).slice(0, total).filter(Boolean).length;
@@ -791,8 +791,8 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     previousButton.type='button';previousButton.className='w-full rounded-xl bg-white p-2 text-xs font-bold text-[#1D4ED8]';previousButton.hidden=true;
     nameInput.parentElement.after(previousButton);
     const previous=()=>Object.entries(prevMap).find(([name])=>name.trim().toLowerCase()===nameInput.value.trim().toLowerCase())?.[1];
-    nameInput.addEventListener('input',()=>{const p=previous();previousButton.hidden=!p;previousButton.textContent=p?'직전 기록 불러오기 · '+(p.weight||'')+'kg / '+(p.reps||'')+'회 / '+(p.sets||'')+'세트':'';});
-    previousButton.addEventListener('click',()=>{const p=previous();if(!p)return;for(const k of ['weight','sets','reps'])if(p[k]!=null)document.getElementById('cd-new-'+k).value=p[k];});
+    nameInput.addEventListener('input',()=>{const p=previous();previousButton.hidden=!p;previousButton.disabled=!!p?.mixed;previousButton.textContent=p?(p.mixed?'직전 기록 · 세트별 중량/횟수는 추천 목록 참고':'직전 기록 불러오기 · '+(p.weight!==undefined&&p.weight!==''?p.weight+'kg':'중량 미기록')+' / '+(p.reps?p.reps+'회':'횟수 미기록')+' / '+(p.sets?p.sets+'세트':'세트 미기록')):'';});
+    previousButton.addEventListener('click',()=>{const p=previous();if(!p||p.mixed)return;for(const k of ['weight','sets','reps'])if(p[k]!=null&&String(p[k]).trim()!=='')document.getElementById('cd-new-'+k).value=p[k];});
     document.getElementById('cd-add-routine-btn').addEventListener('click', () => {
       const name = document.getElementById('cd-new-name').value.trim();
       if (!name) { showToast('종목 이름을 입력해 주세요'); return; }

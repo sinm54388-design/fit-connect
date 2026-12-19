@@ -10,7 +10,8 @@ export function buildExerciseSuggestions(insights,date) {
     const videoKey = name.toLowerCase().replace(/\s+/g,'');
     const guides = Object.hasOwn(insights.ptVideoGuides || {},videoKey) ? insights.ptVideoGuides[videoKey] : [];
     const video = Array.isArray(guides) && guides.some(g=>g && validDate(g.date) && g.date < date && (g.videoId || g.videoUrl));
-    const entry = {name,date:item.lastDate,ptDate:validDate(item.lastPtDate)&&item.lastPtDate<=date?item.lastPtDate:'',weight:item.lastWeight,reps:item.lastReps,video};
+    const prior=record=>record&&validDate(record.date)&&record.date<date&&Array.isArray(record.groups)?record:null;
+    const entry = {name,ptRecord:prior(item.lastPtRecord),homeworkRecord:prior(item.lastHomeworkRecord),date:item.lastDate,ptDate:validDate(item.lastPtDate)&&item.lastPtDate<=date?item.lastPtDate:'',weight:item.lastWeight,reps:item.lastReps,video};
     if (!result.has(key) || result.get(key).date<=entry.date) result.set(key,entry);
   }
   return [...result.values()].sort((a,b)=>Number(Boolean(b.ptDate))-Number(Boolean(a.ptDate))||(b.ptDate||b.date).localeCompare(a.ptDate||a.date)||b.date.localeCompare(a.date)||a.name.localeCompare(b.name,'ko'));
@@ -22,6 +23,18 @@ export function filterExerciseSuggestions(entries,query,limit=6) {
     const rank=e=>normalizeName(e.name)===key?0:normalizeName(e.name).startsWith(key)?1:2;
     return rank(a)-rank(b);
   }).slice(0,limit);
+}
+export function formatRoutineReference(record) {
+  if(!record)return '';
+  const kind=record.type==='homework'?'개인운동':'PT';
+  const groups=Array.isArray(record.groups)?record.groups:[];
+  const numbers=groups.map(g=>[
+    g.weight!==''&&g.weight!=null?g.weight+'kg':'중량 미기록',
+    g.reps!==''&&g.reps!=null?g.reps+'회':'횟수 미기록',
+    g.sets?g.sets+'세트':'세트 미기록'
+  ].join(' × ')).join(' / ');
+  const progress=record.type==='homework'?(record.completed===null?' · 완료 확인 안 됨':record.sets?' · '+record.completed+'/'+record.sets+'세트 완료':record.completed?' · '+record.completed+'세트 완료':' · 미완료'):'';
+  return kind+' '+record.date.slice(5).replace('-','/')+' · '+numbers+progress;
 }
 // DOM nodes and textContent are used instead of interpolating member-entered names.
 export function mountExerciseSuggestions(root,{input,onChoose}) {
@@ -52,8 +65,11 @@ export function mountExerciseSuggestions(root,{input,onChoose}) {
       name.textContent=item.name;
       const info=document.createElement('span');
       info.className='block text-[11px] text-[#475569]';
-      info.textContent=item.date.slice(5).replace('-','/')+' 최근 기록'+(item.weight!==''&&item.weight!=null?' · '+item.weight+'kg':'')+(item.reps!==''&&item.reps!=null?' × '+item.reps+'회':'');
-      left.append(name,info);button.append(left);
+      const references=[item.ptRecord,item.homeworkRecord].filter(Boolean);
+      left.append(name);
+      if(references.length){for(const record of references){const line=document.createElement('span');line.className='block text-[11px] text-[#475569] break-words';line.textContent=formatRoutineReference(record);left.append(line);}}
+      else {info.textContent=item.date.slice(5).replace('-','/')+' 최근 기록'+(item.weight!==''&&item.weight!=null?' · '+item.weight+'kg':'')+(item.reps!==''&&item.reps!=null?' × '+item.reps+'회':'');left.append(info);}
+      button.append(left);
       if(item.video){const icon=document.createElement('span');icon.className='text-[11px] font-bold text-[#0F766E] shrink-0';icon.textContent='▶ PT 영상';button.append(icon);}
       const plus=document.createElement('span');plus.className='text-[#1D4ED8] font-bold shrink-0';plus.textContent='＋';plus.setAttribute('aria-hidden','true');button.append(plus);
       button.addEventListener('click',()=>{if(!locked)onChoose(item.name);});

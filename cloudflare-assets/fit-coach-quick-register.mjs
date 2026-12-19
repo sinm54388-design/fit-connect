@@ -1,4 +1,4 @@
-import { buildExerciseSuggestions, mountExerciseSuggestions } from './fit-exercise-suggestions.mjs?v=1';
+import { buildExerciseSuggestions, mountExerciseSuggestions } from './fit-exercise-suggestions.mjs?v=2';
 const kstDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 const datePattern = '오늘|어제|20\\d{2}[-./]\\d{1,2}[-./]\\d{1,2}|\\d{1,2}월\\s*\\d{1,2}일|\\d{1,2}/\\d{1,2}';
@@ -577,7 +577,7 @@ export function openCoachQuickRegistration(api) {
     exercise.value=known?name:'__custom';
     custom.value=known?'':name;
     exercise.dispatchEvent(new Event('change'));
-    exerciseSearch.value='';
+    exerciseSearch.value=name;
     exercisePicker.refresh();
   }});
   function clearExerciseSuggestions(){
@@ -667,10 +667,12 @@ export function openCoachQuickRegistration(api) {
       if (revision!==at || !form.isConnected || busy || memberInput.value!==member || dateInput.value!==date || currentName()!==name) return;
       const hint=history?.status==='success' ? history.previous?.[name.toLowerCase()] : null;
       if (!hint || !/^\d{4}-\d{2}-\d{2}$/.test(hint.date) || hint.date>=date) {hintLabel.textContent='이전 운동 기록 없음';if(!automatic)setStatus('이전 운동 기록이 없어요.');return;}
-      const w=String(hint.weight ?? '').trim(), r=String(hint.reps ?? '').trim();
+      if(hint.mixed){hintLabel.textContent='직전 기록은 중량·횟수가 다른 세트예요. 위 이전 운동 목록에서 세트 구성을 참고해 주세요.';if(!automatic)setStatus('세트별로 수치를 입력해 주세요.');return;}
+      const w=String(hint.weight ?? '').trim(), r=String(hint.reps ?? '').trim(), s=Number(hint.sets);
       if (w && /^\d+(?:\.\d+)?$/.test(w) && Number(w)<=1200) weight.value=w;
       if (/^\d+$/.test(r) && Number(r)>=1 && Number(r)<=100) reps.value=String(Number(r));
-      hintLabel.textContent='지난 수업 · '+hint.date+' · '+(w?w+'kg · ':'')+r+'회';
+      if(Number.isInteger(s)&&s>=1&&s<=30)count.value=String(s);
+      hintLabel.textContent=(hint.type==='homework'?'지난 개인운동':'지난 기록')+' · '+hint.date+' · '+(w?w+'kg · ':'')+(r?r+'회':'')+(Number.isInteger(s)&&s>=1&&s<=30?' · '+s+'세트':'');
       pendingSet=true;clearReview();remember();if(!automatic)setStatus(hint.date+' 최근 운동 기록을 참고했어요. 오늘 수치를 확인해 주세요.');
     } catch { historyCache.delete(JSON.stringify([member,date]));if(revision===at && form.isConnected && !automatic) setStatus('이전 기록을 불러오지 못했어요. 직접 입력해 주세요.'); }
   }

@@ -63,7 +63,7 @@
       }, true);
     })();
   </script>
-  <script defer src="/fit-app.js?v=527461eb3e88677a"></script>
+  <script defer src="/fit-app.js?v=baaea0504f965949"></script>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/fit-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="120x120" href="/apple-touch-icon.png?v=20261123" />
@@ -117,6 +117,21 @@
       0% { background-position: 200% 0; }
       100% { background-position: -200% 0; }
     }
+  
+    /* Device selector is always legible, independent of precompiled utility classes. */
+    .fit-install-guide, #fit-install-banner { color: #302C26; }
+    .fit-install-surface { background: #F7F4EE; border: 1px solid #E5DED1; }
+    .fit-install-device-label { color: #302C26; font-size: 13px; font-weight: 800; margin: 4px 0 6px; }
+    .fit-install-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .fit-install-platform { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; width: 100%; min-width: 0; min-height: 72px; padding: 10px 5px; border: 1.5px solid #BFB6A6; border-radius: 13px; color: #302C26; background: #F7F4EE; text-align: center; line-height: 1.35; }
+    .fit-install-platform strong { font-size: 13px; font-weight: 800; word-break: keep-all; }
+    .fit-install-platform span { font-size: 11px; font-weight: 600; color: #625C52; }
+    .fit-install-platform[aria-pressed="true"] { color: #FFFFFF; background: #49463D; border-color: #49463D; box-shadow: 0 0 0 2px #DDD6C9; }
+    .fit-install-platform[aria-pressed="true"] span { color: #FFFFFF; }
+    .fit-install-platform:focus-visible, .fit-install-primary:focus-visible { outline: 2px solid #49463D; outline-offset: 3px; }
+    .fit-install-primary { width: 100%; min-height: 48px; border-radius: 12px; color: #FFFFFF; background: #49463D; font-size: 14px; font-weight: 800; }
+    .fit-install-primary:disabled { opacity: .55; }
+    @media (max-width: 340px) { .fit-install-platforms { grid-template-columns: 1fr; } .fit-install-platform { min-height: 58px; } }
   </style>
 </head>
 <body class="min-h-screen bg-[#E2E6EE] text-[#111827]">

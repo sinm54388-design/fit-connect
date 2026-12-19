@@ -1,3 +1,4 @@
+import { buildExerciseSuggestions, mountExerciseSuggestions } from './fit-exercise-suggestions.mjs?v=1';
 const kstDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 const datePattern = '오늘|어제|20\\d{2}[-./]\\d{1,2}[-./]\\d{1,2}|\\d{1,2}월\\s*\\d{1,2}일|\\d{1,2}/\\d{1,2}';
@@ -457,6 +458,7 @@ export function openCoachQuickRegistration(api) {
           <select id="coach-quick-exercise"><option value="">운동 선택</option>${['스쿼트','레그프레스','벤치프레스','랫풀다운','시티드로우','숄더프레스','데드리프트','푸시업','레그컬','레그익스텐션','덤벨프레스','사이드레터럴레이즈'].map(name => '<option value="' + name + '">' + name + '</option>').join('')}<option value="__custom">직접 입력</option></select>
           <input id="coach-quick-custom" placeholder="운동 이름 입력" class="hidden">
         </label>
+        <div class="space-y-1 rounded-xl bg-[#F4F6F9] p-2"><input id="coach-quick-exercise-search" aria-label="이 회원의 이전 운동 검색" placeholder="이 회원의 이전 운동 검색" class="w-full rounded-xl bg-white px-3 py-2 text-[13px]" /><div id="coach-quick-exercise-suggestions" class="space-y-1"></div></div>
         <div class="cq-section-label">운동 영상 <span id="coach-quick-video-count">0 / 4개</span></div>
         <div class="cq-camera">
           <button id="coach-quick-camera-button" type="button" class="tap-scale hero-navy text-white"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg> 바로 촬영하기</button>
@@ -567,6 +569,31 @@ export function openCoachQuickRegistration(api) {
   const hintLabel = find('history-hint'), diskNote = find('draft-note');
   let pendingSet = restored?.pendingSet ?? true, undoState = restored?.undoState || null, internalEdit = false;
   const historyCache = new Map();
+  const exerciseSearch=find('exercise-search');
+  let suggestionRevision=0;
+  const exercisePicker=mountExerciseSuggestions(find('exercise-suggestions'),{input:exerciseSearch,onChoose:name=>{
+    if(busy)return;
+    const known=Array.from(exercise.options).some(opt=>opt.value===name);
+    exercise.value=known?name:'__custom';
+    custom.value=known?'':name;
+    exercise.dispatchEvent(new Event('change'));
+    exerciseSearch.value='';
+    exercisePicker.refresh();
+  }});
+  async function refreshExerciseSuggestions(){
+    if(!form.isConnected)return;
+    const version=++suggestionRevision,member=memberInput.value,date=dateInput.value;
+    exerciseSearch.value='';
+    exercisePicker.setEntries([],member?'loading':'idle');
+    if(!member||!date)return;
+    if(!api.exerciseHistory){exercisePicker.setEntries([],'error');return;}
+    try{
+      const result=await api.exerciseHistory(member,date);
+      if(version!==suggestionRevision||!form.isConnected||memberInput.value!==member||dateInput.value!==date)return;
+      exercisePicker.setEntries(buildExerciseSuggestions(result,date),result?.status==='success'&&result.scheduleAsOf===date?'ready':'error');
+    }catch{if(version===suggestionRevision&&form.isConnected)exercisePicker.setEntries([],'error');}
+  }
+  void initialMembers.then(refreshExerciseSuggestions);
   const adjustments = [['weight',weight,2.5,0,1200],['reps',reps,1,1,100],['count',count,1,1,30]];
   const stepButtons = [];
   const currentName = () => (exercise.value === '__custom' ? custom.value : exercise.value).trim();
@@ -689,11 +716,12 @@ export function openCoachQuickRegistration(api) {
     }
     boundMember=memberInput.value;
     manual.open = !boundMember;
-    clearReview();updateTarget();remember();if(api.autoHistory)void loadPrevious(true);
+    clearReview();updateTarget();remember();void refreshExerciseSuggestions();if(api.autoHistory)void loadPrevious(true);
   });
   function lock(locked) {
     busy = locked; session.busy = locked;
     [input, memberInput, dateInput, fileInput, cameraInput, ...label.querySelectorAll('select,button'), ...summary.querySelectorAll('textarea'), review, save, exercise, custom, weight, reps, count, add, more, undo, previous, discard, ...stepButtons].forEach((control) => { control.disabled = locked; });
+    exerciseSearch.disabled=locked;exercisePicker.setLocked(locked);
     updateVideoControls();
     if(session.notify)session.notify();
   }
@@ -814,7 +842,7 @@ export function openCoachQuickRegistration(api) {
     video.src=url;panel.showModal();
   }
   input.addEventListener('input', () => { if(!internalEdit)undoState=null;clearReview(); updateTarget(); remember(); });
-  dateInput.addEventListener('change', () => { hintLabel.textContent='';clearReview(); updateTarget(); remember();if(api.autoHistory)void loadPrevious(true); });
+  dateInput.addEventListener('change', () => { hintLabel.textContent='';clearReview(); updateTarget(); remember();void refreshExerciseSuggestions();if(api.autoHistory)void loadPrevious(true); });
   function prepareFirst() {
     const first = videoEntries[0];
     if (!first || first.preparation || !api.prepare) return;
@@ -1123,6 +1151,7 @@ export function openCoachQuickRegistration(api) {
       label.replaceChildren();
       showAttachment(entries.length ? '영상 ' + entries.length + '개 등록 완료' : '');
       api.onSaved(lesson.date);
+      void refreshExerciseSuggestions();
     } catch (error) { announceError(error); }
     finally {
       lock(false);

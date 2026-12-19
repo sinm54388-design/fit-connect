@@ -690,7 +690,7 @@ function buildMemberInsights(rows,date) {
       const reps=Number((setWeight>=routineWeight&&setWeight?topSet.reps:null)||r.reps);
       const previous=exerciseLibrary.get(key);
       exerciseLibrary.set(key,{
-        name,lastDate:d,lastWeight:weight||'',
+        name,lastDate:d,lastPtDate:r.routineType!=='homework'?d:(previous?.lastPtDate||''),lastWeight:weight||'',
         lastReps:Number.isFinite(reps)&&reps>0?reps:'',
         bestWeight:Math.max(weight,previous?.bestWeight||0)||'',
         note:String(r.note||'').trim().slice(0,1000)||previous?.note||'',
@@ -1687,7 +1687,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '9e9a6fcd36aa40c5'],
+  ['/fit-app.js', 'ad7031561e21e26b'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

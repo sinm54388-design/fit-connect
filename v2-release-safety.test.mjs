@@ -8,6 +8,7 @@ const bootstrap = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const source = fs.readFileSync(new URL('./cloudflare-assets/fit-app.js', import.meta.url), 'utf8')
   .replace('    initLiveMemberData();\n', '');
 const coachDetail = fs.readFileSync(new URL('./cloudflare-assets/fit-coach-detail.mjs', import.meta.url), 'utf8');
+const exerciseSuggestions = fs.readFileSync(new URL('./cloudflare-assets/fit-exercise-suggestions.mjs', import.meta.url), 'utf8');
 const foodCatalog = fs.readFileSync(new URL('./cloudflare-assets/fit-food-catalog.mjs', import.meta.url), 'utf8');
 const workerSource = fs.readFileSync(new URL('./cloudflare-worker.js', import.meta.url), 'utf8');
 const date = '2026-11-19';
@@ -44,7 +45,10 @@ function app(fetch, query = '&date=' + date, storage = new Map(), pageUrl, early
       const modulePath = new URL(specifier, 'https://fixture.test').pathname;
       assert.ok(Object.hasOwn(modules, modulePath), 'Unexpected dynamic module ' + specifier);
       const module = new vm.SourceTextModule(modules[modulePath], { context });
-      await module.link(() => assert.fail('Unexpected module dependency'));
+      await module.link(specifier => {
+        assert.equal(new URL(specifier, 'https://fixture.test').pathname, '/fit-exercise-suggestions.mjs');
+        return new vm.SourceTextModule(exerciseSuggestions, { context });
+      });
       await module.evaluate();
       return module;
     }
@@ -582,6 +586,7 @@ test('coach detail loads the native PT week with one compact request', async () 
     const body = JSON.parse(request.body);
     calls.push(body.action);
     if (body.action === 'workoutHistory') return Response.json({ status: 'success', previous: {} });
+    if (body.action === 'memberInsights') return Response.json({ status: 'success', scheduleAsOf: body.date, exerciseLibrary: [] });
     if (body.action === 'coachPtWeek') {
       const schedules = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [
         `2026-11-${15 + i}`, { ptScheduled: true, ptTime: i === 1 ? '20:00' : '19:00' }
@@ -597,7 +602,7 @@ test('coach detail loads the native PT week with one compact request', async () 
   const week = await result.weekPtRequest;
   assert.equal(week['2026-11-16'].ptTime, '20:00');
   assert.equal(week['2026-11-18'], undefined);
-  assert.deepEqual(calls.sort(), ['coachPtWeek', 'read', 'workoutHistory']);
+  assert.deepEqual(calls.sort(), ['coachPtWeek', 'memberInsights', 'read', 'workoutHistory']);
 });
 
 test('PT week API is coach-only and projects just this member’s seven schedule dates', async () => {
@@ -674,7 +679,7 @@ test('coach PT times are edited, saved, and read by the selected date', async ()
         isConnected: true, dataset: {}, value: '', disabled: false,
         classList: { add() {}, remove() {}, contains() { return true; }, toggle() {} },
         addEventListener(event, handler) { this[event] = handler; },
-        setAttribute() {}, querySelector: node, querySelectorAll() { return []; }
+        setAttribute() {}, replaceChildren() {}, append() {}, querySelector: node, querySelectorAll() { return []; }
       });
       return nodes.get(id);
     };
@@ -687,7 +692,7 @@ test('coach PT times are edited, saved, and read by the selected date', async ()
     });
     node('cd-record-week').parentElement = node('detail-root');
     node('cd-new-name').parentElement = { after() {} };
-    document.createElement = tag => ({ tagName:tag, addEventListener() {} });
+    document.createElement = tag => ({ tagName:tag, addEventListener() {}, setAttribute() {}, replaceChildren() {}, append() {} });
     node('cd-pt-schedule').querySelectorAll = () => [node('add-day')];
     node('add-day').dataset.ptday = '${added}';
   `);

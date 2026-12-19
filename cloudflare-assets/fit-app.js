@@ -4515,6 +4515,7 @@
         return getPtSchedule(preferred) ??
           (fromRecords ? getPtSchedule(unwrapDailyRecord(fromRecords)) || { ptScheduled: false, ptTime: '' } : null);
       }
+      const exerciseSuggestionsRequest = postRecords({ ...memberAuth, action: 'memberInsights', date: detailDate }).catch(()=>null);
       const dailyRecords = readCoachRecords(detailDate);
       const dailyRequests = Promise.allSettled([
         dailyRecords,
@@ -4561,7 +4562,8 @@
         daily: chosen,
         history: (hRes.status === 'fulfilled' && hRes.value?.status === 'success') ? hRes.value : { previous: {} },
         weekPtMap,
-        weekPtRequest
+        weekPtRequest,
+        exerciseSuggestionsRequest
       };
     }
 
@@ -4819,7 +4821,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261214-automation-1').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261219-exercise-names').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -5152,7 +5154,7 @@
         document.getElementById('btn-coach-logout').addEventListener('click', async () => {
           if(coachQuickSession.busy||coachQuickSession.pending?.running){showToast('일지 처리 또는 영상 전송이 끝난 뒤 로그아웃해 주세요.');return;}
           try {
-            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261215-quick-playback-retry');
+            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261219-exercise-names');
             await loadQuickWorkspace(coachQuickSession);
             if((coachQuickSession.value||coachQuickSession.pending)&&!confirm('로그아웃하면 이 기기의 미등록 임시 일지와 영상이 삭제됩니다. 계속할까요?'))return;
             if(!await clearQuickWorkspace(coachQuickSession)){if(!confirm('기기 임시 기록을 지우지 못했어요. 그래도 로그아웃할까요? 다른 사람과 공유하는 기기라면 브라우저 사이트 데이터도 삭제해 주세요.'))return;coachQuickSession.revoked=true;coachQuickSession.releaseWorkspace?.();}
@@ -6821,7 +6823,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261215-quick-playback-retry');
+          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261219-exercise-names');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           const workspace=coachQuickSession;
@@ -6833,6 +6835,10 @@
             selectedDate: state.selectedDate,
             sessionDraft: coachQuickSession,
             open: openModal,
+            async exerciseHistory(member,date) {
+              requireCoach();
+              return postRecords({action:'memberInsights',member,date,password:state.trainerPassword});
+            },
             async history(member,date) {
               requireCoach();
               return postRecords({action:'workoutHistory',member,date,month:date.slice(0,7),password:state.trainerPassword});

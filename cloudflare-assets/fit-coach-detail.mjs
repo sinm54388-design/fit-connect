@@ -1,3 +1,4 @@
+import { buildExerciseSuggestions, mountExerciseSuggestions } from './fit-exercise-suggestions.mjs?v=1';
 export function homeworkProgress(routine) {
   const total = Math.max(1, Number(routine.sets) || routine.completedSets?.length || 3);
   const done = (Array.isArray(routine.completedSets) ? routine.completedSets : []).slice(0, total).filter(Boolean).length;
@@ -15,7 +16,7 @@ export function recordFeedbackDraft(kind,routines,meals) {
   return '운동 기록 '+done.length+'종목을 남겨주셨네요. '+(names.length?names.join('·')+' 진행하면서 ':'운동하면서 ')+'느낀 점이나 불편한 부분이 있었다면 알려주세요. 다음 수업에 참고할게요.';
 }
 
-export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest, queue = '' }) {
+export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest, exerciseSuggestionsRequest, queue = '' }) {
   const weekDaysList = buildWeekDays(detailDate);
   const initialPtDays = weekPtMap || Object.fromEntries(weekDaysList.map(({ fullDate }) => [
     fullDate, (fullDate === detailDate && getPtSchedule(daily)) || { ptScheduled: false, ptTime: '' }
@@ -33,6 +34,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   let pendingNewVideoId = '';
 
   const prevMap = history.previous || {};
+  let priorExercises=[], suggestionStatus=exerciseSuggestionsRequest?'loading':'ready', exercisePicker;
   const dietObj = daily.diet || {};
   const mealFeedback={...(daily.mealFeedback||{})};
   const mealReview={...(daily.mealReview||{})};
@@ -349,8 +351,9 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
                 <option value="pt">PT 수업</option>
                 <option value="homework">개인운동</option>
               </select>
-              <input id="cd-new-name" placeholder="새 종목명 (예: 랫풀다운)" class="flex-1 text-[12px] px-3 py-2 rounded-xl bg-white focus:outline-none" />
+              <input id="cd-new-name" aria-label="운동 이름 검색 또는 직접 입력" placeholder="기존 운동 검색 또는 새 종목 입력" class="min-w-0 flex-1 text-[12px] px-3 py-2 rounded-xl bg-white focus:outline-none" />
             </div>
+            <div id="cd-exercise-suggestions" class="space-y-1"></div>
             <input id="cd-new-note" placeholder="핵심 큐잉 메모 (선택)" class="w-full text-[12px] px-3 py-2 rounded-xl bg-white focus:outline-none" />
             <div class="flex items-center gap-1.5">
               <input id="cd-new-video" type="url" placeholder="🎬 시범 영상 링크 또는 오른쪽 버튼으로 올리기" class="flex-1 text-[12px] px-3 py-2 rounded-xl bg-white focus:outline-none" />
@@ -444,7 +447,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     if(oldDraft&&draftFields.some(id=>typeof oldDraft[id]==='string'&&oldDraft[id]!==document.getElementById(id)?.value)){
       const restore=document.createElement('button');restore.type='button';restore.className='w-full rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800';restore.textContent='이전 작성 중이던 입력 내용 불러오기';
       draftRoot.prepend(restore);
-      restore.onclick=()=>{for(const id of draftFields){const el=document.getElementById(id);if(el&&typeof oldDraft[id]==='string')el.value=oldDraft[id];}restore.remove();captureDraft();};
+      restore.onclick=()=>{for(const id of draftFields){const el=document.getElementById(id);if(el&&typeof oldDraft[id]==='string')el.value=oldDraft[id];}restore.remove();captureDraft();exercisePicker?.refresh();};
     }
     const favoriteBtn=document.getElementById('cd-favorite');
     const redrawFavorite=()=>{favoriteBtn.textContent=coachPrefsLogin===coachLoginVersion&&coachPrefsServer.get(memberName)?.favorite?'★ 즐겨찾기 해제':'☆ 즐겨찾기 추가';};
@@ -779,6 +782,11 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     });
 
     const nameInput=document.getElementById('cd-new-name');
+    exercisePicker=mountExerciseSuggestions(document.getElementById('cd-exercise-suggestions'),{input:nameInput,onChoose:name=>{
+      nameInput.value=name;
+      nameInput.dispatchEvent(new Event('input',{bubbles:true}));
+    }});
+    exercisePicker.setEntries(priorExercises,suggestionStatus);
     const previousButton=document.createElement('button');
     previousButton.type='button';previousButton.className='w-full rounded-xl bg-white p-2 text-xs font-bold text-[#1D4ED8]';previousButton.hidden=true;
     nameInput.parentElement.after(previousButton);
@@ -1254,6 +1262,11 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   }
   renderDetailBody();
   initialRoutines = JSON.stringify(routines);
+  if(exerciseSuggestionsRequest)Promise.resolve(exerciseSuggestionsRequest).then(result=>{
+    suggestionStatus=result?.status==='success'&&result.scheduleAsOf===detailDate?'ready':'error';
+    priorExercises=buildExerciseSuggestions(result,detailDate);
+    exercisePicker?.setEntries(priorExercises,suggestionStatus);
+  }).catch(()=>{suggestionStatus='error';exercisePicker?.setEntries([],suggestionStatus);});
   if (weekPtRequest) {
     weekPtRequest.then(schedule => {
       if (!ptScheduleEditor?.isConnected) return;

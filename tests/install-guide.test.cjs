@@ -23,14 +23,29 @@ test('mobile detection supports iPhone, iPad desktop UA, Android and KakaoTalk',
   assert.equal(harness('iPhone KAKAOTALK').eval('fitInstallDevice().webview'),true);
   assert.equal(harness('Android Chrome wv').eval('fitInstallDevice().webview'),true);
 });
-test('verified members see one dismissible mobile banner; coach, installed and unverified users do not',()=>{
+test('member guide remains reachable after dismissal, installation, desktop-site mode and unverified day',()=>{
   const h=harness('iPhone Safari');
-  assert.match(h.eval('renderFitInstallBanner()'),/설치 방법 보기/);
+  assert.match(h.eval('renderFitInstallBanner()'),/홈 화면에 앱처럼 추가하기/);
+  assert.match(h.eval('renderFitInstallBanner()'),/id="fit-install-dismiss"/);
   h.eval('dismissFitInstallGuide()');
-  assert.equal(h.eval('renderFitInstallBanner()'),'');
+  assert.match(h.eval('renderFitInstallBanner()'),/id="fit-install-reopen"/);
+  assert.doesNotMatch(h.eval('renderFitInstallBanner()'),/id="fit-install-dismiss"/);
   assert.equal(h.db.get('fit_install_guide_dismissed_v1'),'1');
-  for(const opts of [{mode:'coach'},{verified:false},{installed:true}])assert.equal(harness('iPhone Safari',opts).eval('renderFitInstallBanner()'),'');
-  assert.equal(harness('Windows Chrome').eval('renderFitInstallBanner()'),'');
+  for(const [ua,opts] of [['Android Chrome',{installed:true}],['iPhone Safari',{verified:false}],['Windows Chrome',{}]]) {
+    assert.match(harness(ua,opts).eval('renderFitInstallBanner()'),/id="fit-install-reopen"/);
+  }
+  assert.equal(harness('iPhone Safari',{mode:'coach'}).eval('renderFitInstallBanner()'),'');
+  const reopened=harness('iPhone Safari');reopened.db.set('fit_install_guide_dismissed_v1','1');
+  assert.match(reopened.eval('renderFitInstallBanner()'),/id="fit-install-reopen"/);
+  assert.doesNotMatch(reopened.eval('renderFitInstallBanner()'),/id="fit-install-dismiss"/);
+});
+test('dismissal replaces expanded banner in place and rebinds the persistent controls',()=>{
+  const h=harness('Android Chrome');let markup='',bound=0;
+  h.nodes.set('fit-install-banner',{set outerHTML(v){markup=v;}});
+  h.nodes.set('fit-install-open',{addEventListener(){bound++;}});
+  h.nodes.set('fit-install-reopen',{addEventListener(){bound++;}});
+  h.eval('dismissFitInstallGuide()');
+  assert.match(markup,/id="fit-install-reopen"/);assert.doesNotMatch(markup,/id="fit-install-dismiss"/);assert.equal(bound,2);
 });
 test('platform steps include actual menu wording and webview exit',()=>{
   const h=harness('iPhone Safari');

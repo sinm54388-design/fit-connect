@@ -570,9 +570,9 @@ export function openCoachQuickRegistration(api) {
   let pendingSet = restored?.pendingSet ?? true, undoState = restored?.undoState || null, internalEdit = false;
   const historyCache = new Map();
   const exerciseSearch=find('exercise-search');
-  let suggestionRevision=0;
+  let suggestionRevision=0, suggestionMember='', suggestionDate='';
   const exercisePicker=mountExerciseSuggestions(find('exercise-suggestions'),{input:exerciseSearch,onChoose:name=>{
-    if(busy)return;
+    if(busy||suggestionMember!==memberInput.value||suggestionDate!==dateInput.value||!suggestionMember)return;
     const known=Array.from(exercise.options).some(opt=>opt.value===name);
     exercise.value=known?name:'__custom';
     custom.value=known?'':name;
@@ -580,17 +580,22 @@ export function openCoachQuickRegistration(api) {
     exerciseSearch.value='';
     exercisePicker.refresh();
   }});
+  function clearExerciseSuggestions(){
+    suggestionRevision++;suggestionMember='';suggestionDate='';
+    exerciseSearch.value='';exercisePicker.setEntries([],memberInput.value?'loading':'idle');
+  }
   async function refreshExerciseSuggestions(){
     if(!form.isConnected)return;
-    const version=++suggestionRevision,member=memberInput.value,date=dateInput.value;
-    exerciseSearch.value='';
-    exercisePicker.setEntries([],member?'loading':'idle');
+    clearExerciseSuggestions();
+    const version=suggestionRevision,member=memberInput.value,date=dateInput.value;
     if(!member||!date)return;
     if(!api.exerciseHistory){exercisePicker.setEntries([],'error');return;}
     try{
       const result=await api.exerciseHistory(member,date);
       if(version!==suggestionRevision||!form.isConnected||memberInput.value!==member||dateInput.value!==date)return;
-      exercisePicker.setEntries(buildExerciseSuggestions(result,date),result?.status==='success'&&result.scheduleAsOf===date?'ready':'error');
+      const valid=result?.status==='success'&&result.scheduleAsOf===date;
+      if(valid){suggestionMember=member;suggestionDate=date;}
+      exercisePicker.setEntries(buildExerciseSuggestions(result,date),valid?'ready':'error');
     }catch{if(version===suggestionRevision&&form.isConnected)exercisePicker.setEntries([],'error');}
   }
   void initialMembers.then(refreshExerciseSuggestions);
@@ -678,7 +683,7 @@ export function openCoachQuickRegistration(api) {
   }
   discard.addEventListener('click',()=>{
     if(busy || !confirm('아직 등록하지 않은 운동과 영상 첨부를 초기화할까요?'))return;
-    resetDraft();
+    resetDraft();void refreshExerciseSuggestions();
   });
   function addExercise(keep=false) {
     const name = (exercise.value === '__custom' ? custom.value : exercise.value).trim();
@@ -709,9 +714,11 @@ export function openCoachQuickRegistration(api) {
   [custom, weight, reps, count].forEach(control => control.addEventListener('input', () => { pendingSet=true;clearReview(); if(control===custom)updateTarget(); remember(); }));
   custom.addEventListener('change',()=>{if(api.autoHistory)void loadPrevious(true);});
   memberInput.addEventListener('change', () => {
+    // Invalidate prior-member results before the blocking discard confirmation.
+    clearExerciseSuggestions();
     const old=boundMember;
     if(old && old!==memberInput.value && (input.value.trim() || currentName() || videoEntries.length)){
-      if(!confirm('회원 변경 시 기존 임시 운동·영상 기록을 비울까요?')){memberInput.value=old;return;}
+      if(!confirm('회원 변경 시 기존 임시 운동·영상 기록을 비울까요?')){memberInput.value=old;void refreshExerciseSuggestions();return;}
       resetDraft();
     }
     boundMember=memberInput.value;

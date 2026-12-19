@@ -63,7 +63,7 @@
       }, true);
     })();
   </script>
-  <script defer src="/fit-app.js?v=baaea0504f965949"></script>
+  <script defer src="/fit-app.js?v=d6531cfd13def386"></script>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/fit-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="120x120" href="/apple-touch-icon.png?v=20261123" />
@@ -132,6 +132,16 @@
     .fit-install-primary { width: 100%; min-height: 48px; border-radius: 12px; color: #FFFFFF; background: #49463D; font-size: 14px; font-weight: 800; }
     .fit-install-primary:disabled { opacity: .55; }
     @media (max-width: 340px) { .fit-install-platforms { grid-template-columns: 1fr; } .fit-install-platform { min-height: 58px; } }
+  
+    /* A persistent compact shortcut remains available after dismissal or installation. */
+    .fit-install-entry { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; }
+    .fit-install-entry img { width: 40px; height: 40px; border-radius: 10px; }
+    .fit-install-entry-link { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; min-width: 0; min-height: 44px; color: #302C26; text-align: left; line-height: 1.35; }
+    .fit-install-entry-link strong { font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+    .fit-install-entry-link span { color: #625C52; font-size: 11px; overflow-wrap: anywhere; }
+    .fit-install-entry-action { background: #49463D; color: #FFFFFF; border-radius: 10px; font-size: 12px; font-weight: 800; padding: 8px; min-height: 44px; white-space: nowrap; }
+    .fit-install-entry-dismiss { grid-column: 2 / -1; justify-self: end; color: #625C52; font-size: 12px; min-height: 32px; padding: 4px 8px; }
+    @media (max-width: 340px) { .fit-install-entry { grid-template-columns: 36px minmax(0,1fr); } .fit-install-entry img { width: 36px; height: 36px; } .fit-install-entry-action { grid-column: 2; } .fit-install-entry-dismiss { grid-column: 2; } }
   </style>
 </head>
 <body class="min-h-screen bg-[#E2E6EE] text-[#111827]">

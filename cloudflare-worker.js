@@ -627,6 +627,7 @@ function buildMemberInsights(rows,date) {
   const monthly={current:monthBucket(),previous:monthBucket()};
   const progress=new Map();
   const exerciseLibrary=new Map();
+  const ptVideoGuides=new Map();
   const care={workoutDays:new Set(),dietDays:new Set(),feedbackDays:new Set()};
   let latestPt=null;
   for(const row of rows) {
@@ -668,6 +669,16 @@ function buildMemberInsights(rows,date) {
       const name=String(r?.name||'').trim();
       if(!name||name.length>80)continue;
       const key=name.toLowerCase().replace(/\s+/g,'');
+      // Only videos explicitly linked to this member's earlier PT diary qualify.
+      // Keep a bounded list of distinct references, most recent first.
+      const videoId=String(r.videoId||r.demoKey||'').trim();
+      const videoUrl=String(r.videoUrl||'').trim();
+      if(r.routineType!=='homework'&&d<date&&(videoId||videoUrl)){
+        const prior=ptVideoGuides.get(key)||[];
+        const guide={date:d,videoId,videoUrl,note:String(r.note||'').trim().slice(0,1000)};
+        const identity=g=>g.videoId||g.videoUrl;
+        ptVideoGuides.set(key,[guide,...prior.filter(g=>identity(g)!==identity(guide))].slice(0,8));
+      }
       const validWeight=value=>{
         const weight=Number(value);
         return Number.isFinite(weight)&&weight>0&&weight<=1500?weight:0;
@@ -713,7 +724,7 @@ function buildMemberInsights(rows,date) {
     weekly:{start,end,current:weeklyStat(week.current),previous:weeklyStat(week.previous),improvements},
     monthly:{month,previousMonth:prevMonth,current:monthlyStat(monthly.current),
       previous:monthlyStat(monthly.previous),inbodyChange:null},
-    progress:exercises,exerciseLibrary:[...exerciseLibrary.values()],workoutDays:[...monthly.current.days].filter(day=>day<=date).sort()};
+    progress:exercises,exerciseLibrary:[...exerciseLibrary.values()],ptVideoGuides:Object.fromEntries(ptVideoGuides),workoutDays:[...monthly.current.days].filter(day=>day<=date).sort()};
 }
 async function handleRecords(request,env) {
   const requestStarted=performance.now();
@@ -1676,7 +1687,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '2237bea4aae1686f'],
+  ['/fit-app.js', 'd3cffaba760c00c5'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

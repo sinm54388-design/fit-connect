@@ -1,0 +1,11 @@
+# FIT-CONNECT Code Ownership & Deployment Approval
+# Human repository owner approval required for protected paths
+
+* @sinm54388-design
+/.github/ @sinm54388-design
+/wrangler.jsonc @sinm54388-design
+/vercel.json @sinm54388-design
+/cloudflare-worker.js @sinm54388-design
+/supabase/ @sinm54388-design
+/.ai/AGENT_REGISTRY.json @sinm54388-design
+/.ai/AUTOMATION_REGISTRY.json @sinm54388-design

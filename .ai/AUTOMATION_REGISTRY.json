@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Central registry of scheduled jobs to prevent duplicate execution between Cloudflare Worker crons and GitHub Actions.",
+  "jobs": [
+    {
+      "id": "cf-daily-member-automation",
+      "owner": "cloudflare-worker",
+      "source": "wrangler.jsonc",
+      "handler": "cloudflare-worker.js::scheduledAutomation",
+      "cronUtc": "0 3 * * *",
+      "purpose": "Daily FIT-CONNECT member/coach automation report (R2 FIT_MEDIA) and briefing check (Supabase fit_ai_briefings)",
+      "mutatesProductionData": true,
+      "exclusive": true,
+      "forbiddenIn": ["github-actions"]
+    },
+    {
+      "id": "gha-production-health-monitor",
+      "owner": "github-actions",
+      "source": ".github/workflows/health-monitor.yml",
+      "handler": "scripts/verify-deployment.mjs",
+      "cronUtc": "17 */6 * * *",
+      "purpose": "Read-only HTTP, security header, and asset integrity check against live Cloudflare Worker URL",
+      "mutatesProductionData": false,
+      "exclusive": true,
+      "forbiddenIn": ["cloudflare-worker"]
+    },
+    {
+      "id": "gha-ai-handoff-staleness-monitor",
+      "owner": "github-actions",
+      "source": ".github/workflows/handoff-monitor.yml",
+      "handler": "scripts/ai-collab.mjs",
+      "cronUtc": "47 */4 * * *",
+      "purpose": "Detect expired AI locks or handoff_ready tasks and open/update GitHub Issue with ready-to-paste resume prompt",
+      "mutatesProductionData": false,
+      "exclusive": true,
+      "forbiddenIn": ["cloudflare-worker"]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+name: Multi-AI Guardrails & Collab Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - 'ai/**'
+      - main
+
+concurrency:
+  group: ai-guardrails-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate .ai state, agent registry, and automation deduplication
+        run: node scripts/ai-collab.mjs validate
+
+      - name: Run Multi-AI Collaboration unit & simulation tests
+        run: node --test tests/ai-collab.test.mjs
+
+      - name: Check AI branch naming and file lock conflicts on PR
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" | paste -sd "," -)
+          echo "Checking branch: $HEAD_BRANCH"
+          echo "Changed files: $CHANGED"
+          node scripts/ai-collab.mjs lock-check --branch "$HEAD_BRANCH" --files "$CHANGED"

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Registry of AI agents authorized to collaborate on FIT-CONNECT via independent branches. Add new AIs with `node scripts/ai-collab.mjs register-ai`.",
+  "defaultLeaseMinutes": 120,
+  "protectedBranches": ["main"],
+  "agents": [
+    {
+      "id": "chatgpt-work",
+      "displayName": "ChatGPT Work",
+      "provider": "OpenAI",
+      "branchPrefix": "ai/chatgpt-work/",
+      "entrypointDoc": "AGENTS.md",
+      "canDeployProduction": false,
+      "capabilities": ["code", "review", "test", "docs", "triage"],
+      "status": "active",
+      "addedAt": "2026-12-18T12:00:00Z"
+    },
+    {
+      "id": "gemini-pro",
+      "displayName": "Gemini Pro",
+      "provider": "Google",
+      "branchPrefix": "ai/gemini-pro/",
+      "entrypointDoc": "GEMINI.md",
+      "canDeployProduction": false,
+      "capabilities": ["code", "review", "test", "docs", "triage"],
+      "status": "active",
+      "addedAt": "2026-12-18T12:00:00Z"
+    }
+  ]
+}

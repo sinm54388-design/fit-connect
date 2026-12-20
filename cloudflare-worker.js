@@ -191,7 +191,7 @@ async function handleR2Media(request,env) {
   }
 }
 
-const MEMBER_ACTIONS=['read','workoutHistory','memberInsights','weightList','weightCreate','weightUpdate','weightDelete','videoPlaybackUrl','directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','dailyCheckin','dietSave','dietPhotoDelete','columnList','assessmentList'];
+const MEMBER_ACTIONS=['appInstallStatus','read','workoutHistory','memberInsights','weightList','weightCreate','weightUpdate','weightDelete','videoPlaybackUrl','directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','dailyCheckin','dietSave','dietPhotoDelete','columnList','assessmentList'];
 const b64url={
   encode:bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
   decode:text=>{
@@ -784,7 +784,7 @@ async function handleRecords(request,env) {
       await validCoachCookie(request,env))
     input.password=env.TRAINER_PASSWORD;
   const directVideo=['directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','directVideoDelete'].includes(action);
-  if(!['read','verify','trainerOverview','trainerVideoQueue','coachAutomationStatus','coachVisionSuggest','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave','coachMealCheck'].includes(action)&&!directVideo&&!weightAction)
+  if(!['appInstallStatus','read','verify','trainerOverview','trainerVideoQueue','coachAutomationStatus','coachVisionSuggest','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave','coachMealCheck'].includes(action)&&!directVideo&&!weightAction)
     return json({status:'error',code:'read_only'},405);
   const member=String(input.member||'').trim();
   // Older magazine clients omitted the date. Use today in Korea for legacy link verification.
@@ -857,7 +857,7 @@ async function handleRecords(request,env) {
       return json({status:'success'},200,cookie?{'Set-Cookie':cookie}:{});
     }
   }
-  const needsMember=weightAction||directVideo||action==='coachPtWeek'||action==='assessmentList'||action==='assessmentSave'||action==='read'||action==='workoutHistory'||action==='memberInsights'||action==='videoPlaybackUrl'||action==='dailyCheckin'||action==='dietSave'||action==='dietPhotoDelete'||action==='coachFeedbackSave'||action==='coachMealFeedbackSave'||action==='coachMealCheck';
+  const needsMember=action==='appInstallStatus'||weightAction||directVideo||action==='coachPtWeek'||action==='assessmentList'||action==='assessmentSave'||action==='read'||action==='workoutHistory'||action==='memberInsights'||action==='videoPlaybackUrl'||action==='dailyCheckin'||action==='dietSave'||action==='dietPhotoDelete'||action==='coachFeedbackSave'||action==='coachMealFeedbackSave'||action==='coachMealCheck';
   if(!validDay(date)||(needsMember&&(!member||member.length>100)))
     return json({status:'error',code:'invalid_query'},400);
   if(action==='coachVisionSuggest'){
@@ -915,7 +915,7 @@ async function handleRecords(request,env) {
     step=label||step;
     const response=await fetch(base+path,{method,headers:{
       apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),'Content-Type':'application/json',
-      Prefer:(path.includes('/fit_meal_photos?')||path.includes('/fit_coach_feedback?')||path.includes('/fit_meal_feedback?')||path.includes('/fit_coach_member_prefs?'))?'return=representation,resolution=merge-duplicates':'return=representation'
+      Prefer:(path.includes('/fit_meal_photos?')||path.includes('/fit_coach_feedback?')||path.includes('/fit_meal_feedback?')||path.includes('/fit_coach_member_prefs?')||path.includes('/fit_app_install_status?'))?'return=representation,resolution=merge-duplicates':'return=representation'
     },body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});
     if(!response.ok){
       let detail='';try{const body=await response.json();detail=clean(body?.message||body?.error||body?.code);}catch{}
@@ -1187,6 +1187,21 @@ async function handleRecords(request,env) {
     const managed=initialAccount!==undefined ? initialAccount : snapshot ? snapshot.member : nativeAccount ?? (await supaGet('/rest/v1/fit_members?select=id,is_archived,'+MEMBER_LINK_FIELDS+'&name=eq.'+
       encodeURIComponent(member)+'&limit=1','member_status'))[0];
     if(managed?.is_archived)return json({status:'denied',code:'member_archived'},403);
+    if(action==='appInstallStatus'){
+      if(input.password!==undefined||typeof input.session!=='string'||!managed?.id)
+        return json({status:'denied',code:'unauthorized'},403);
+      if(!['ios','android'].includes(input.platform)||(input.installed!==undefined&&input.installed!==true))
+        return json({status:'error',code:'invalid_install_status'},400);
+      const table='/rest/v1/fit_app_install_status';
+      if(input.installed===true){
+        await supaWrite(table+'?on_conflict=member_id,platform','POST',
+          {member_id:managed.id,platform:input.platform,installed_at:new Date().toISOString()},'app_install_save');
+        return json({status:'success',installed:true});
+      }
+      const rows=await supaGet(table+'?select=platform&member_id=eq.'+
+        encodeURIComponent(managed.id)+'&platform=eq.'+input.platform+'&limit=1','app_install_read');
+      return json({status:'success',installed:rows.length>0});
+    }
     if(action==='coachPtWeek'){
       if(!managed?.id||!managed.worker_link_sha256)return json({status:'success',schedules:null});
       const first=shiftDay(date,-new Date(date+'T00:00:00Z').getUTCDay());
@@ -1717,7 +1732,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '0da4f3ca257f26e2'],
+  ['/fit-app.js', 'f66f8bb0548ae314'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

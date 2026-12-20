@@ -16,6 +16,19 @@ export function recordFeedbackDraft(kind,routines,meals) {
   return '운동 기록 '+done.length+'종목을 남겨주셨네요. '+(names.length?names.join('·')+' 진행하면서 ':'운동하면서 ')+'느낀 점이나 불편한 부분이 있었다면 알려주세요. 다음 수업에 참고할게요.';
 }
 
+// Store editable exercise fields only, never signed video URLs or authentication data.
+export function coachRoutineDraftFields(routines){
+  return routines.map(r=>Object.fromEntries(['id','routineType','name','weight','reps','sets','note','completedSets','setDetails']
+    .filter(k=>Object.hasOwn(r,k)).map(k=>[k,structuredClone(r[k])])));
+}
+export function restoreCoachRoutineDraft(saved,live,now=Date.now()){
+  if(!saved||!Number.isFinite(saved.updated)||now-saved.updated>7*86400000||saved.updated>now||
+    !Array.isArray(saved.routines)||saved.baseline!==JSON.stringify(coachRoutineDraftFields(live)))return null;
+  const existing=new Map(live.map(r=>[String(r.id),r]));
+  const restored=coachRoutineDraftFields(saved.routines);
+  if(restored.some(r=>r.id==null||typeof r.name!=='string'))return null;
+  return restored.map(r=>({...existing.get(String(r.id)),...r}));
+}
 export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest, exerciseSuggestionsRequest, queue = '' }) {
   const weekDaysList = buildWeekDays(detailDate);
   const initialPtDays = weekPtMap || Object.fromEntries(weekDaysList.map(({ fullDate }) => [
@@ -63,6 +76,16 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   let initialRoutines;
   const draftKey='fit_coach_text_draft_v1_'+JSON.stringify([memberName,detailDate]);
   const draftFields=['cd-reply-msg','cd-diet-msg','cd-new-name','cd-new-note','cd-new-weight','cd-new-sets','cd-new-reps','cd-new-type'];
+  const routineDraftKey='fit_coach_routine_draft_v1_'+JSON.stringify([memberName,detailDate]);
+  const routineDraftBaseline=JSON.stringify(coachRoutineDraftFields(routines));
+  function persistRoutineDraft(){
+    if(initialRoutines===undefined)return;
+    const edited=coachRoutineDraftFields(routines);
+    try{
+      if(JSON.stringify(edited)!==routineDraftBaseline)localStorage.setItem(routineDraftKey,JSON.stringify({updated:Date.now(),baseline:routineDraftBaseline,routines:edited}));
+      else localStorage.removeItem(routineDraftKey);
+    }catch{}
+  }
   const baselineRoutineIds = routines.filter(r => r.id != null).map(r => String(r.id));
   let uploadsInProgress = 0;
   let videoManagerOpen = false;
@@ -177,6 +200,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   }
 
   function renderDetailBody() {
+    persistRoutineDraft();
     openModal(`${memberName} 회원님 · 상세 & 바로 답글`, `
       <div id="cd-app-detail" class="space-y-3">
         <!-- Quick Status & Handover -->
@@ -431,8 +455,21 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     document.getElementById('cd-prev-member').onclick=()=>moveMember(-1);
     document.getElementById('cd-next-member').onclick=()=>moveMember(1);
     const draftRoot=document.getElementById('cd-record-week').parentElement;
-    let oldDraft=null;try{oldDraft=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
-    const captureDraft=()=>{const status=document.getElementById('cd-save-status');try{sessionStorage.setItem(draftKey,JSON.stringify(Object.fromEntries(draftFields.map(id=>[id,document.getElementById(id)?.value||'']))));if(status)status.textContent='이 탭에 임시 보관됨 · 서버 저장 필요';}catch{if(status)status.textContent='임시 보관 실패 · 서버 저장 필요';}};
+    let oldDraft=null;
+    try{oldDraft=JSON.parse(sessionStorage.getItem(draftKey)||'null')}catch{}
+    if(!oldDraft)try{
+      const saved=JSON.parse(localStorage.getItem(draftKey)||'null');
+      if(saved?.updated && Date.now()-saved.updated<=7*86400000)oldDraft=saved.fields;
+      else if(saved)localStorage.removeItem(draftKey);
+    }catch{}
+    const captureDraft=()=>{
+      const status=document.getElementById('cd-save-status');
+      const fields=Object.fromEntries(draftFields.map(id=>[id,document.getElementById(id)?.value||'']));
+      let tabSaved=false,deviceSaved=false;
+      try{sessionStorage.setItem(draftKey,JSON.stringify(fields));tabSaved=true;}catch{}
+      try{localStorage.setItem(draftKey,JSON.stringify({updated:Date.now(),fields}));deviceSaved=true;}catch{}
+      if(status)status.textContent=deviceSaved?'이 기기에 임시 보관됨 (7일) · 서버 저장 필요':tabSaved?'이 탭에 임시 보관됨 · 서버 저장 필요':'임시 보관 실패 · 서버 저장 필요';
+    };
     draftRoot.addEventListener('input',e=>{if(draftFields.includes(e.target.id))captureDraft();});
     for(const [buttonId,fieldId,kind] of [['cd-auto-diet','cd-diet-msg','diet'],['cd-auto-workout','cd-reply-msg','workout']]){
       document.getElementById(buttonId)?.addEventListener('click',()=>{
@@ -818,6 +855,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
     document.querySelectorAll('.cd-note-inp').forEach(inp => {
       inp.addEventListener('input', e => {
         routines[Number(inp.dataset.ni)].note = e.target.value;
+        persistRoutineDraft();
       });
     });
 
@@ -1236,6 +1274,7 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
 
       if(saveStatus)saveStatus.textContent='서버 저장 완료';
       try{sessionStorage.removeItem(draftKey)}catch{}
+      try{localStorage.removeItem(draftKey);localStorage.removeItem(routineDraftKey)}catch{}
       const ovTarget = state.trainerOverview.find(x => x.name === memberName);
       if (ovTarget && detailDate === state.selectedDate) {
         if (finalReply) ovTarget.pendingWorkout = false;
@@ -1262,6 +1301,30 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
   }
   renderDetailBody();
   initialRoutines = JSON.stringify(routines);
+  try{
+    const saved=JSON.parse(localStorage.getItem(routineDraftKey)||'null');
+    const recovered=restoreCoachRoutineDraft(saved,routines);
+    if(saved&&Date.now()-saved.updated>7*86400000)localStorage.removeItem(routineDraftKey);
+    if(recovered){
+      const root=document.getElementById('cd-record-week')?.parentElement;
+      const button=document.createElement('button');
+      button.type='button';button.className='w-full rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800';
+      button.textContent='작성 중이던 운동 일지 복원하기 (영상 제외)';
+      root?.prepend(button);
+      button.onclick=()=>{
+        if(JSON.stringify(coachRoutineDraftFields(routines))!==routineDraftBaseline){showToast('현재 편집 내용이 있어 이전 일지 복원을 중단했어요.');return;}
+        replyMsg=document.getElementById('cd-reply-msg')?.value||'';
+        dietMsg=document.getElementById('cd-diet-msg')?.value||'';
+        routines.splice(0,routines.length,...recovered);
+        renderDetailBody();showToast('임시 일지를 복원했어요. 내용을 확인하고 저장해 주세요.');
+      };
+    }else if(saved&&Date.now()-saved.updated<=7*86400000){
+      const root=document.getElementById('cd-record-week')?.parentElement;
+      const notice=document.createElement('p');notice.className='text-xs text-amber-800';
+      notice.textContent='서버 일지가 변경되어 이전 임시 일지를 자동 복원하지 않았어요.';
+      root?.prepend(notice);
+    }
+  }catch{}
   if(exerciseSuggestionsRequest)Promise.resolve(exerciseSuggestionsRequest).then(result=>{
     suggestionStatus=result?.status==='success'&&result.scheduleAsOf===detailDate?'ready':'error';
     priorExercises=buildExerciseSuggestions(result,detailDate);

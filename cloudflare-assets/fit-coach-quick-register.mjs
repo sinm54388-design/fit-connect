@@ -214,6 +214,16 @@ export function validateVideoTargets(lesson, entries) {
   }
 }
 
+// Retry only transport/server faults, never authorization or invalid input.
+export function quickRetryDelay(error, attempts) {
+  const cause=error?.cause || error;
+  const status=Number(error?.status || cause?.status || String(cause?.message||'').match(/\(([45]\d\d)\)$/)?.[1] || 0);
+  if(attempts>=3 || (status && status!==408 && status!==429 && status<500))return null;
+  if(status===408||status===429||status>=500||['TypeError','AbortError','TimeoutError'].includes(cause?.name) ||
+    /network|fetch|timeout|네트워크|전송이 끝난 뒤|apps_script_5/i.test(String(cause?.message||'')))return [2000,5000,12000][attempts];
+  return null;
+}
+
 export async function saveCoachBatch(lesson, entries, api) {
   validateVideoTargets(lesson, entries);
   if (!entries.length) return saveCoachSession(lesson, null, {}, api);
@@ -436,6 +446,8 @@ export function persistQuickWorkspace(session) {
 }
 export async function clearQuickWorkspace(session) {
   session.revoked = true;
+  clearTimeout(session.retryTimer);
+  session.retryCleanup?.();
   const operation = localWrite.then(()=>quickDbOperation('readwrite', store => store.delete(quickDraftKey)));
   localWrite = operation.catch(()=>{});
   try { await operation; return true; } catch { session.revoked=false;return false; } finally {if(session.revoked){session.releaseWorkspace?.();session.releaseWorkspace=null;}}
@@ -1081,7 +1093,9 @@ export function openCoachQuickRegistration(api) {
   async function runPending() {
     const job=session.pending;
     if(!job||job.running||session.revoked)return;
-    job.running=true;
+    clearTimeout(session.retryTimer);
+    if(navigator.onLine===false){job.status='인터넷 연결 대기 · 연결되면 자동으로 이어서 등록';job.waitingOnline=true;notifyPending();return;}
+    job.waitingOnline=false;job.running=true;
     job.status='등록 중…';notifyPending();
     try{
       for(const [index,entry] of job.entries.entries()){
@@ -1102,14 +1116,25 @@ export function openCoachQuickRegistration(api) {
       session.lastResult=job.lesson.member+' · '+job.lesson.date+' · 등록 완료 · 영상 '+job.entries.length+'개 연결';
       await persist();api.onSaved(job.lesson.date);
     }catch(error){
+      const delay=quickRetryDelay(error,job.retryAttempts||0);
       job.status=(error?.status===403?'코치 로그인 확인 필요':(error.message||'전송 실패'))+' · 이어서 등록해 주세요.';
+      if(delay!==null && !session.revoked){
+        job.retryAttempts=(job.retryAttempts||0)+1;
+        job.waitingOnline=true;
+        job.status=navigator.onLine===false?'인터넷 연결 대기 · 연결되면 자동 재시도':'일시적인 전송 오류 · 자동 재시도 대기';
+        if(navigator.onLine!==false)session.retryTimer=setTimeout(()=>void runPending(),delay);
+      }
       await persist();
     }finally{job.running=false;notifyPending();}
   }
-  retry.addEventListener('click',()=>{if(!busy)void runPending();});
+  retry.addEventListener('click',()=>{if(!busy){if(session.pending)session.pending.retryAttempts=0;void runPending();}});
+  session.retryCleanup?.();
+  const resumeOnline=()=>{if(session.pending?.waitingOnline&&!session.pending.running&&!session.revoked)void runPending();};
+  if(typeof window!=='undefined'){window.addEventListener('online',resumeOnline);session.retryCleanup=()=>window.removeEventListener('online',resumeOnline);}
+  if(session.pending?.status?.startsWith('전송이 중단됐어요.')&&!session.pending.running)void runPending();
   discardPending.addEventListener('click',async()=>{
     if(busy||!session.pending||session.pending.running||!confirm('미완료 전송만 삭제할까요? 이미 서버에 등록된 일지와 영상은 그대로 유지됩니다.'))return;
-    const job=session.pending;session.pending=null;session.lastResult='';
+    const job=session.pending;clearTimeout(session.retryTimer);session.pending=null;session.lastResult='';
     if(!await persist()){session.pending=job;setStatus('대기 기록을 삭제하지 못했어요. 다시 시도해 주세요.');}
     notifyPending();
   });

@@ -1255,6 +1255,32 @@ test('member home keeps daily tips but avoids promised coach follow-up and prese
   assert.match(source, /getMemberManualCoachNote\(\) \|\| getDailyWorkoutPoint\(state.selectedDate\).note/);
 });
 
+test('app shell preserves five member tabs and reserves the quick-action space only when available', () => {
+  const run = app(async () => Response.json({}));
+  run("state.appMode='member'; state.memberTab='report'; state.loading=false; state.dayReadError=null; renderBottomNav()");
+  assert.match(run("document.getElementById('bottom-nav').className"), /fit-has-quick-action/);
+  const nav = run("document.getElementById('bottom-nav').innerHTML");
+  assert.equal((nav.match(/class="m-nav-btn/g) || []).length, 5);
+  assert.equal((nav.match(/aria-current="page"/g) || []).length, 1);
+  assert.match(nav, /data-tab="report" aria-current="page"/);
+  run("state.loading=true; renderBottomNav()");
+  assert.doesNotMatch(run("document.getElementById('bottom-nav').className"), /fit-has-quick-action/);
+  assert.equal(run("document.getElementById('member-fab-wrap').style.display"), 'none');
+  assert.match(run("renderMemberView()"), /fit-loading.*role="status"/);
+  run("state.loading=false; state.appMode='coach'; state.coachTab='coaching'; state.trainerPassword='fixture'; state.coachOverviewDate=state.selectedDate; state.trainerOverview=[{name:'QA',ptScheduled:true,ptTime:'18:00'}]; renderBottomNav()");
+  assert.equal((run("document.getElementById('bottom-nav').innerHTML").match(/class="c-nav-btn/g) || []).length, 2);
+  const coach = run('renderCoachView()');
+  assert.equal((coach.match(/id="coach-quick-registration"/g) || []).length, 1);
+  assert.ok(coach.indexOf('id="coach-quick-registration"') < coach.indexOf('코칭 브리핑'));
+  assert.match(html, /#bottom-nav\.fit-has-quick-action \{ padding-right: 60px/);
+  assert.match(html, /#member-fab-wrap \{ z-index: 41; bottom: calc\(8px/);
+  assert.match(html, /prefers-reduced-motion: reduce/);
+  assert.match(html, /aria-controls="fab-menu" aria-expanded="false"/);
+  assert.match(html, /aria-busy="true"/);
+  assert.match(source, /if \(!busy && renderedScreenKey !== screenKey\)/);
+  assert.match(source, /if \(busy\) renderedScreenKey = undefined/);
+});
+
 test('PT lessons are complete and read-only while personal workouts retain set controls', () => {
   const run = app(async () => Response.json({}));
   run(`state.memberTab='lesson'; state.lessonView='today'; state.loading=false;

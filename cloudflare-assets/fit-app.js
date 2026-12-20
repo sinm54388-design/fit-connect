@@ -151,7 +151,6 @@
       '하루 체중 숫자가 올라 신경 쓰인다면, 다음 주에는 아침 기상 후처럼 비슷한 조건에서 잰 기록을 모아봐요. 다음 상담 때 여러 날의 흐름을 함께 볼게요.'
     ];
 
-    const MEMBER_HOME_HABIT_TIPS = [...COACH_DAILY_HABIT_REPLIES, ...COACH_DAILY_HABIT_FEEDBACK];
     const WORKOUT_POINT_WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
     const WORKOUT_POINT_START = Date.UTC(2026, 10, 22);
     const DAILY_WORKOUT_POINTS = [
@@ -643,15 +642,16 @@
       const date = Number.isFinite(selected) ? selected : Date.parse(getTodayKST() + 'T00:00:00Z');
       const elapsedDays = Math.floor((date - WORKOUT_POINT_START) / 86400000);
       const note = DAILY_WORKOUT_POINTS[elapsedDays] || '';
-      const habitNote = note && elapsedDays % 2 === 0
-        ? MEMBER_HOME_HABIT_TIPS[(elapsedDays / 2) % MEMBER_HOME_HABIT_TIPS.length]
-        : '';
       return {
         day: WORKOUT_POINT_WEEKDAYS[new Date(date).getUTCDay()],
-        note,
-        homeNote: habitNote || note,
-        homeTopic: habitNote ? '생활 다이어트 팁' : '운동 포인트'
+        note
       };
+    }
+
+    // Only explicitly saved coach feedback may appear as a personal coach message.
+    function getMemberManualCoachNote() {
+      return String(state.record.headerMessage || '').trim() ||
+        String(state.record.feedback?.workout || '').trim();
     }
 
     // Meal photos: high-detail JPEG with bounded encoded upload size.
@@ -2579,7 +2579,7 @@
       const ds = getDietStats();
       const chk = state.record.dailyCheckin || {};
       const streak = state.insights?.careSummary?.workoutDays || state.workoutDays.length || 1;
-      const coachMsg = (state.record.headerMessage || state.record.feedback?.workout || getDailyWorkoutPoint(state.selectedDate).note || "운동 기록을 확인해 보세요.").slice(0, 62);
+      const coachMsg = getMemberManualCoachNote().slice(0, 62);
 
       const q1Done = (wr.total > 0 && wr.done >= wr.total) || chk.workout === 'done';
       const q2Done = ds.water >= 2000;
@@ -2784,10 +2784,10 @@
 
       ctx.fillStyle = '#60A5FA';
       ctx.font = '800 14px "Pretendard Variable", Pretendard, sans-serif';
-      ctx.fillText('COACH BRIEFING', 82, 770);
+      ctx.fillText(coachMsg ? 'COACH BRIEFING' : '운동일지', 82, 770);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.font = '500 18px "Pretendard Variable", Pretendard, sans-serif';
-      ctx.fillText(coachMsg.slice(0, 32), 82, 795);
+      ctx.fillText(coachMsg ? coachMsg.slice(0, 32) : '운동 기록을 확인해 보세요.', 82, 795);
       if (coachMsg.length > 32) ctx.fillText(coachMsg.slice(32, 62), 82, 818);
 
       const dataUrl = canvas.toDataURL('image/png');
@@ -5784,7 +5784,7 @@
       const score = computeCareScore();
       const chk = state.record.dailyCheckin || {};
       const workoutPoint = getDailyWorkoutPoint(state.selectedDate);
-      const coachNote = state.record.headerMessage || state.record.feedback?.workout;
+      const coachNote = getMemberManualCoachNote();
       const pr = state.insights?.weekly?.improvements?.[0];
       if (state.memberTab === 'report') {
         const routines = state.record.routines || [];
@@ -5885,22 +5885,17 @@
 
               </div>
 
-              <div class="mt-4 p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 space-y-2.5">
+              ${coachNote ? `<div class="mt-4 p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <span class="text-[11px] font-bold text-white/90">FROM 명진 트레이너</span>
                   <button type="button" id="go-lesson" class="text-[11px] font-bold text-[#60A5FA]">운동일지 ›</button>
                 </div>
-                ${coachNote || !workoutPoint.homeNote ? `<p class="text-[13px] text-white/95 leading-relaxed">${escapeHtml(coachNote || '수업일지에서 운동 기록을 확인해 보세요.')}</p>` : ''}
-                ${workoutPoint.homeNote ? `
-                  <div class="${coachNote ? 'pt-2 border-t border-white/15' : ''}">
-                    <p class="text-[10px] font-bold text-[#5EEAD4] mb-1">${workoutPoint.day} ${workoutPoint.homeTopic}</p>
-                    <p class="${coachNote ? 'text-[12px] text-white/80' : 'text-[13px] text-white/95'} leading-relaxed">${escapeHtml(workoutPoint.homeNote)}</p>
-                  </div>` : ''}
+                <p class="text-[13px] text-white/95 leading-relaxed">${escapeHtml(coachNote)}</p>
                 <div class="flex items-center gap-2 pt-0.5">
                   <button type="button" data-rval="확인했어요 👍" class="fb-react-btn tap-scale px-3 py-1 rounded-full text-[11px] font-bold transition ${state.feedbackReaction === '확인했어요 👍' ? 'bg-[#5EEAD4] text-[#0F172A]' : 'bg-white/15 text-white/90'}">확인했어요 👍</button>
                   <button type="button" data-rval="불태웠어요 🔥" class="fb-react-btn tap-scale px-3 py-1 rounded-full text-[11px] font-bold transition ${state.feedbackReaction === '불태웠어요 🔥' ? 'bg-[#5EEAD4] text-[#0F172A]' : 'bg-white/15 text-white/90'}">불태웠어요 🔥</button>
                 </div>
-              </div>
+              </div>` : `<div class="mt-3 text-right"><button type="button" id="go-lesson" class="tap-scale text-[12px] font-bold text-white/90 py-1">운동일지 ›</button></div>`}
 
               <div class="grid grid-cols-3 gap-2 mt-3.5">
                 <button type="button" id="btn-verify" class="col-span-2 tap-scale py-3.5 rounded-2xl text-[14px] font-extrabold transition flex items-center justify-center gap-1.5 shadow-md ${chk.workout === 'done' ? 'bg-[#5EEAD4] text-[#0F172A]' : 'bg-white text-[#1E3A8A]'}">
@@ -6669,6 +6664,7 @@
 
       document.querySelectorAll('.fb-react-btn').forEach(b => {
         b.addEventListener('click', () => {
+          if (!getMemberManualCoachNote()) return;
           const val = b.dataset.rval;
           state.feedbackReaction = state.feedbackReaction === val ? '' : val;
           try {

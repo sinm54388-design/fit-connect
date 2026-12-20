@@ -1221,29 +1221,29 @@ test('workout points stay stable and do not repeat through the end of 2027', () 
   assert.equal(run("getDailyWorkoutPoint('2028-01-01').note"), '');
 });
 
-test('member home renders both historical dates and dates with a scheduled workout point', () => {
+test('member home never impersonates a coach with scheduled prompts; manual feedback stays visible', () => {
   const run = app(async () => Response.json({}));
   run("state.memberTab='report'; state.loading=false; state.record.headerMessage=''; state.record.feedback={};");
-  assert.match(run("state.selectedDate='2026-11-19'; renderMemberView()"), /목요일/);
-  assert.match(run('renderMemberView()'), /수업일지에서 운동 기록을 확인해 보세요/);
-  run("state.selectedDate='2026-11-23'; state.record.headerMessage='코치가 남긴 운동 피드백';");
-  const today = run('renderMemberView()');
-  assert.match(today, /코치가 남긴 운동 피드백/);
-  assert.match(today, /월요일 운동 포인트/);
-  assert.ok(today.includes(run("getDailyWorkoutPoint('2026-11-23').note")));
-  run("state.selectedDate='2026-12-08'; state.record.headerMessage='';");
-  const dietDay = run('renderMemberView()');
-  assert.match(dietDay, /화요일 생활 다이어트 팁/);
-  assert.match(dietDay, /외식 약속이 있는 날에도 앞 끼니는 평소처럼/);
-  assert.ok(!dietDay.includes(run("getDailyWorkoutPoint(state.selectedDate).note")));
-
-  run("state.record.feedback.workout='개인 운동 피드백';");
-  const withFeedback = run('renderMemberView()');
-  assert.match(withFeedback, /개인 운동 피드백[\s\S]*화요일 생활 다이어트 팁/);
-  assert.match(run("state.selectedDate='2026-12-09'; renderMemberView()"), /수요일 운동 포인트/);
-  const nextDietDay = run("state.selectedDate='2026-12-10'; renderMemberView()");
-  assert.match(nextDietDay, /목요일 생활 다이어트 팁/);
-  assert.doesNotMatch(nextDietDay, /외식 약속이 있는 날에도 앞 끼니는 평소처럼/);
+  for (const date of ['2026-11-19', '2026-11-23', '2026-12-08', '2026-12-19', '2027-12-31']) {
+    run("state.selectedDate=" + JSON.stringify(date));
+    const home = run('renderMemberView()');
+    assert.doesNotMatch(home, /FROM 명진 트레이너|fb-react-btn|요일 운동 포인트|요일 생활 다이어트 팁|다음 운동에서 궁금한 점/);
+    assert.equal((home.match(/id="go-lesson"/g) || []).length, 1);
+    const note = run("getDailyWorkoutPoint(state.selectedDate).note");
+    if (note) assert.ok(!home.includes(note));
+  }
+  run("state.selectedDate='2026-12-19'; state.record.headerMessage='코치가 남긴 운동 피드백';");
+  const manual = run('renderMemberView()');
+  assert.match(manual, /FROM 명진 트레이너[\s\S]*코치가 남긴 운동 피드백[\s\S]*fb-react-btn/);
+  assert.doesNotMatch(manual, /토요일 운동 포인트|다음 운동에서 궁금한 점/);
+  run("state.record.headerMessage='  '; state.record.feedback.workout='개인 운동 피드백';");
+  assert.match(run('renderMemberView()'), /FROM 명진 트레이너[\s\S]*개인 운동 피드백[\s\S]*fb-react-btn/);
+  run("state.record.feedback.workout=' ';");
+  assert.equal(run('getMemberManualCoachNote()'), '');
+  assert.doesNotMatch(run('renderMemberView()'), /FROM 명진 트레이너|fb-react-btn/);
+  assert.match(source, /if \(!getMemberManualCoachNote\(\)\) return;/);
+  assert.match(source, /const coachMsg = getMemberManualCoachNote\(\)\.slice/);
+  assert.doesNotMatch(source, /workoutPoint\.homeNote/);
 });
 
 test('PT lessons are complete and read-only while personal workouts retain set controls', () => {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-20T03:06:00+09:00",
+  "updatedAt": "2026-12-20T18:25:15Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -39,6 +39,31 @@
         "Add ignoredBuildStep or disable Git auto-deploy on secondary Vercel project"
       ],
       "history": []
+    },
+    {
+      "id": "TASK-003",
+      "title": "App reliability and opt-in web push",
+      "status": "in_progress",
+      "priority": "high",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-003-app-reliability-push",
+      "scopePaths": [
+        "cloudflare-assets/*",
+        "cloudflare-worker.js",
+        "tests/*",
+        "scripts/smoke-check.cjs",
+        "docs/PUSH_SETUP.md"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [],
+      "history": [
+        {
+          "at": "2026-12-20T18:25:15Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-003-app-reliability-push"
+        }
+      ]
     }
   ]
 }

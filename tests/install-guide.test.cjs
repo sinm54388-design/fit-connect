@@ -5,15 +5,16 @@ const vm=require('node:vm');
 const app=fs.readFileSync('cloudflare-assets/fit-app.js','utf8');
 const section=app.slice(app.indexOf('    // Install guidance is device-local'),app.indexOf('    function renderMemberView()'));
 function harness(ua, {platform='',touch=0,installed=false,mode='member',verified=true}={}) {
-  const db=new Map(), events={}, nodes=new Map(), context=vm.createContext({
+  const db=new Map(), sessionDb=new Map(), events={}, nodes=new Map(), context=vm.createContext({
     URL,URLSearchParams,navigator:{userAgent:ua,platform,maxTouchPoints:touch,standalone:installed},
     window:{addEventListener:(k,v)=>events[k]=v,matchMedia:()=>({matches:false})},
     localStorage:{getItem:k=>db.get(k),setItem:(k,v)=>db.set(k,v)},
+    sessionStorage:{getItem:k=>sessionDb.get(k),setItem:(k,v)=>sessionDb.set(k,v)},
     state:{appMode:mode,isLive:true,token:'test-only',loading:false,dayReadError:null,mealReadVerified:verified},
     document:{getElementById:id=>nodes.get(id)},
   });
   vm.runInContext(section,context);
-  return {context,db,events,nodes,eval:s=>vm.runInContext(s,context)};
+  return {context,db,sessionDb,events,nodes,eval:s=>vm.runInContext(s,context)};
 }
 test('mobile detection supports iPhone, iPad desktop UA, Android and KakaoTalk',()=>{
   for (const [ua,opts,expected] of [
@@ -23,7 +24,7 @@ test('mobile detection supports iPhone, iPad desktop UA, Android and KakaoTalk',
   assert.equal(harness('iPhone KAKAOTALK').eval('fitInstallDevice().webview'),true);
   assert.equal(harness('Android Chrome wv').eval('fitInstallDevice().webview'),true);
 });
-test('member guide remains reachable after dismissal, installation, desktop-site mode and unverified day',()=>{
+test('uninstalled member guide remains reachable after dismissal, desktop-site mode and unverified day',()=>{
   const h=harness('iPhone Safari');
   assert.match(h.eval('renderFitInstallBanner()'),/홈 화면에 앱처럼 추가하기/);
   assert.match(h.eval('renderFitInstallBanner()'),/id="fit-install-dismiss"/);
@@ -31,13 +32,30 @@ test('member guide remains reachable after dismissal, installation, desktop-site
   assert.match(h.eval('renderFitInstallBanner()'),/id="fit-install-reopen"/);
   assert.doesNotMatch(h.eval('renderFitInstallBanner()'),/id="fit-install-dismiss"/);
   assert.equal(h.db.get('fit_install_guide_dismissed_v1'),'1');
-  for(const [ua,opts] of [['Android Chrome',{installed:true}],['iPhone Safari',{verified:false}],['Windows Chrome',{}]]) {
+  for(const [ua,opts] of [['iPhone Safari',{verified:false}],['Windows Chrome',{}]]) {
     assert.match(harness(ua,opts).eval('renderFitInstallBanner()'),/id="fit-install-reopen"/);
   }
   assert.equal(harness('iPhone Safari',{mode:'coach'}).eval('renderFitInstallBanner()'),'');
   const reopened=harness('iPhone Safari');reopened.db.set('fit_install_guide_dismissed_v1','1');
   assert.match(reopened.eval('renderFitInstallBanner()'),/id="fit-install-reopen"/);
   assert.doesNotMatch(reopened.eval('renderFitInstallBanner()'),/id="fit-install-dismiss"/);
+});
+test('installed iOS or standalone app hides guide; native Android appinstalled hides this tab through reload',()=>{
+  const ios=harness('iPhone Safari',{installed:true});
+  assert.equal(ios.eval('renderFitInstallBanner()'),'');
+  const android=harness('Android Chrome');
+  android.context.window.matchMedia=()=>({matches:true});
+  assert.equal(android.eval('renderFitInstallBanner()'),'');
+  const normal=harness('Android Chrome');let markup='existing';
+  normal.nodes.set('fit-install-banner',{set outerHTML(v){markup=v;}});
+  normal.events.appinstalled();
+  assert.equal(markup,'');assert.equal(normal.eval('renderFitInstallBanner()'),'');
+  assert.equal(normal.sessionDb.get('fit_install_completed_in_tab_v1'),'1');
+  const reloaded=harness('Android Chrome');
+  reloaded.sessionDb.set('fit_install_completed_in_tab_v1','1');
+  assert.equal(reloaded.eval('renderFitInstallBanner()'),'');
+  const dismissed=harness('Android Chrome');dismissed.eval('dismissFitInstallGuide()');
+  assert.match(dismissed.eval('renderFitInstallBanner()'),/id="fit-install-reopen"/);
 });
 test('dismissal replaces expanded banner in place and rebinds the persistent controls',()=>{
   const h=harness('Android Chrome');let markup='',bound=0;

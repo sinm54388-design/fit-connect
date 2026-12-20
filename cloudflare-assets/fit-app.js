@@ -5539,6 +5539,7 @@
     // Install guidance is device-local and never stores credentials outside the existing member login.
     let fitInstallPrompt = null;
     let fitInstallDismissed = false;
+    let fitInstalledThisSession = false;
     const FIT_INSTALL_DISMISS = 'fit_install_guide_dismissed_v1';
     window.addEventListener('beforeinstallprompt', event => {
       if (fitInstallDevice().platform !== 'android' || fitInstallDevice().webview) return;
@@ -5547,6 +5548,8 @@
     });
     window.addEventListener('appinstalled', () => {
       fitInstallPrompt = null;
+      fitInstalledThisSession = true;
+      try { sessionStorage.setItem('fit_install_completed_in_tab_v1', '1'); } catch {}
       dismissFitInstallGuide();
       document.getElementById('fit-install-native')?.remove();
       document.getElementById('fit-install-status')?.replaceChildren('홈 화면에서 FIT-CONNECT 아이콘을 확인해 주세요.');
@@ -5558,7 +5561,11 @@
       return { platform: ios ? 'ios' : android ? 'android' : 'desktop', webview };
     }
     function fitIsInstalled() {
-      return navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
+      // Installed app launches can be detected reliably. A native installation event
+      // also hides this tab's entry immediately (and across reloads of this tab).
+      if (fitInstalledThisSession || navigator.standalone === true ||
+          window.matchMedia?.('(display-mode: standalone)').matches === true) return true;
+      try { return sessionStorage.getItem('fit_install_completed_in_tab_v1') === '1'; } catch { return false; }
     }
     function fitShowInstallBanner() {
       if (fitIsInstalled() || fitInstallDevice().platform === 'desktop' || fitInstallDismissed) return false;
@@ -5574,8 +5581,8 @@
       }
     }
     function fitCanViewInstallGuide() {
-      // Instructions are public. Do not hide the shortcut on installed devices,
-      // desktop-site mode, or when the selected day's record is not verified.
+      // Instructions are public. Keep the shortcut available in desktop-site mode
+      // or when the selected day's record is not verified.
       return state.appMode === 'member' && state.isLive && !!state.token && !state.loading && !state.dayReadError;
     }
     function fitCanGuideInstall() {
@@ -5583,7 +5590,7 @@
       return fitCanViewInstallGuide() && state.mealReadVerified;
     }
     function renderFitInstallBanner() {
-      if (!fitCanViewInstallGuide()) return '';
+      if (!fitCanViewInstallGuide() || fitIsInstalled()) return '';
       const expanded = fitShowInstallBanner();
       return `<section id="fit-install-banner" class="fit-install-entry fit-install-surface">
         <img src="/apple-touch-icon.png?v=20261123" alt="" width="40" height="40"/>
@@ -5611,7 +5618,7 @@
       ];
     }
     function openFitInstallGuide(selected) {
-      if (!fitCanViewInstallGuide()) return;
+      if (!fitCanViewInstallGuide() || fitIsInstalled()) return;
       const device = fitInstallDevice();
       const platform = selected || (device.platform === 'android' ? 'android' : 'ios');
       const steps = fitInstallSteps(platform, device.webview);

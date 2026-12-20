@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-20T03:06:00+09:00",
+  "errors": [
+    {
+      "id": "ERR-001",
+      "detectedAt": "2026-12-15T14:09:35Z",
+      "agent": "baseline-audit",
+      "commitSha": "8aea85f",
+      "workflow": "FIT-CONNECT smoke checks",
+      "severity": "high",
+      "status": "resolved",
+      "summary": "stale HTML asset version: fit-app.js",
+      "rootCause": "Commit 8aea85f modified cloudflare-assets/fit-app.js without running node scripts/update-asset-versions.cjs.",
+      "reproduction": "node --experimental-vm-modules scripts/smoke-check.cjs",
+      "resolution": "Asset hash synced (fit-app.js=d6531cfd13def386, v2.tailwind.css=a8369999ce736eb2) on origin/main 2fab3ab.",
+      "resolvedAt": "2026-12-20T03:06:00+09:00",
+      "resolvedBy": "main-sync-2fab3ab"
+    },
+    {
+      "id": "ERR-002",
+      "detectedAt": "2026-12-15T04:02:19Z",
+      "agent": "baseline-audit",
+      "commitSha": "2d1ee87",
+      "workflow": "vercel[bot] PR #108",
+      "severity": "medium",
+      "status": "open",
+      "summary": "Vercel Hobby daily deployment quota exceeded (api-deployments-free-per-day > 100)",
+      "rootCause": "Two Vercel projects (fit-connect and fit-connect-xm2l) both auto-deploy on every PR push despite production being hosted on Cloudflare Workers.",
+      "reproduction": "Push commits to PRs connected to both Vercel projects.",
+      "resolution": null
+    }
+  ]
+}

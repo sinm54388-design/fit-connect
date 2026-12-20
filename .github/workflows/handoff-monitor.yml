@@ -1,0 +1,60 @@
+name: AI Handoff & Stale Lock Monitor
+
+on:
+  schedule:
+    # Runs every 4 hours at minute 47 — never duplicates Cloudflare Worker cron (0 3 * * *)
+    - cron: '47 */4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: fit-connect-handoff-monitor
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-handoff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Inspect .ai/STATE.json and .ai/LOCKS.json for Handoff Needs
+        id: stale
+        run: |
+          node scripts/ai-collab.mjs check-stale > stale-status.json
+          cat stale-status.json
+          NEEDS=$(node -e "const s=require('./stale-status.json'); console.log(s.needsHandoff ? 'true' : 'false');")
+          echo "needs_handoff=$NEEDS" >> "$GITHUB_OUTPUT"
+
+      - name: Publish Ready-to-Paste AI Resume Prompt Issue
+        if: steps.stale.outputs.needs_handoff == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const status = JSON.parse(fs.readFileSync('stale-status.json', 'utf8'));
+            const title = `[AI-HANDOFF] Resume ${status.activeTaskId || 'Active Task'} (from ${status.currentOwner || 'previous AI'})`;
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 50,
+            });
+            const existing = issues.find((i) => i.title.startsWith('[AI-HANDOFF]'));
+            const body = [
+              'AI 작업 중단 또는 사용량 초과로 인계가 필요합니다. 아래 프롬프트를 **Gemini Pro** 또는 **ChatGPT Work**에 그대로 붙여넣으세요.',
+              '```text',
+              status.resumePrompt,
+              '```',
+            ].join('\n\n');
+            if (existing) {
+              await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body });
+            } else {
+              await github.rest.issues.create({ owner: context.repo.owner, repo: context.repo.repo, title, body });
+            }

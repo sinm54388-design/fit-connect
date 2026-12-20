@@ -1,0 +1,131 @@
+name: Central Production Deploy (AI-Agnostic)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_note:
+        description: 'Release summary / PR reference'
+        required: true
+        type: string
+      skip_auto_rollback:
+        description: 'Disable automatic rollback on post-deploy failure (not recommended)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: fit-connect-production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  pre-deploy-gate:
+    name: 1. Pre-Deploy Build, Smoke & Regression Gate
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run FIT-CONNECT full offline smoke & unit checks
+        run: node --experimental-vm-modules scripts/smoke-check.cjs
+
+      - name: Validate Multi-AI state & collaboration suite
+        run: |
+          node scripts/ai-collab.mjs validate
+          node --test tests/ai-collab.test.mjs
+
+      - name: Capture Pre-Deploy Production Baseline
+        run: |
+          node scripts/verify-deployment.mjs \
+            --url "${{ vars.FIT_CONNECT_PROD_URL || 'https://fit-connect.sinm54388.workers.dev' }}" \
+            --stage pre \
+            --out pre-deploy-baseline.json
+
+      - name: Upload Pre-Deploy Baseline Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pre-deploy-baseline
+          path: pre-deploy-baseline.json
+          retention-days: 14
+
+  deploy-and-verify:
+    name: 2. Approved Central Production Deploy & Post-Verify
+    needs: pre-deploy-gate
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://fit-connect.sinm54388.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download Pre-Deploy Baseline
+        uses: actions/download-artifact@v4
+        with:
+          name: pre-deploy-baseline
+
+      - name: Verify Central Cloudflare Secrets Exist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID in GitHub Environment 'production'."
+            exit 1
+          fi
+
+      - name: Deploy FIT-CONNECT to Cloudflare Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@latest deploy
+
+      - name: Wait for Edge Propagation
+        run: sleep 8
+
+      - name: Run Post-Deploy Automated Regression Verification
+        id: post_verify
+        continue-on-error: true
+        run: |
+          node scripts/verify-deployment.mjs \
+            --url "${{ vars.FIT_CONNECT_PROD_URL || 'https://fit-connect.sinm54388.workers.dev' }}" \
+            --stage post \
+            --compare pre-deploy-baseline.json \
+            --out post-deploy-report.json
+
+      - name: Automatic Safe Rollback on Post-Deploy Failure
+        if: steps.post_verify.outcome == 'failure' && inputs.skip_auto_rollback != true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "::warning::Post-deploy regression failed. Executing automatic Cloudflare Worker rollback..."
+          npx --yes wrangler@latest rollback --yes
+          sleep 8
+          node scripts/verify-deployment.mjs \
+            --url "${{ vars.FIT_CONNECT_PROD_URL || 'https://fit-connect.sinm54388.workers.dev' }}" \
+            --stage post-rollback
+
+      - name: Upload Post-Deploy Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: post-deploy-report
+          path: post-deploy-report.json
+          retention-days: 14
+
+      - name: Fail Job if Post-Deploy Verification Failed
+        if: steps.post_verify.outcome == 'failure'
+        run: |
+          echo "::error::Deployment verification failed (auto-rollback executed if enabled)."
+          exit 1

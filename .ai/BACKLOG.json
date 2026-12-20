@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-20T03:06:00+09:00",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Sync stale fit-app.js asset hash after commit 8aea85f",
+      "status": "done",
+      "priority": "high",
+      "owner": null,
+      "branch": null,
+      "scopePaths": [
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js"
+      ],
+      "acceptanceCriteria": [
+        "Run node scripts/update-asset-versions.cjs",
+        "Verify node --experimental-vm-modules scripts/smoke-check.cjs passes on Node 22"
+      ],
+      "unfinishedItems": [],
+      "history": []
+    },
+    {
+      "id": "TASK-002",
+      "title": "Disable redundant Vercel preview deployments to avoid 100/day Hobby limit",
+      "status": "todo",
+      "priority": "medium",
+      "owner": null,
+      "branch": null,
+      "scopePaths": [
+        "vercel.json"
+      ],
+      "acceptanceCriteria": [
+        "Verify Vercel Hobby limit no longer blocks PR comments",
+        "Confirm https://fit-connect.sinm54388.workers.dev/ remains primary production"
+      ],
+      "unfinishedItems": [
+        "Add ignoredBuildStep or disable Git auto-deploy on secondary Vercel project"
+      ],
+      "history": []
+    }
+  ]
+}

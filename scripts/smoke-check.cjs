@@ -90,13 +90,13 @@ assert(worker.includes("fit_coach_feedback"), 'independent coach feedback storag
 assert(worker.includes("action==='dietSave'"), 'diet API action missing');
 assert(worker.includes("readAppsScriptMemberDay"), 'member token verification missing');
 assert(worker.includes("code:'member_archived'"), 'archived member access block missing');
-assert(worker.includes("handleAppsScriptPost(request,env)"), 'archived member legacy API bridge guard missing');
+assert(worker.includes("handleAppsScriptPost(request,env,ctx)"), 'archived member legacy API bridge guard missing');
 assert(worker.includes("weeklyCheckinDays:_c.size"), '7-day check-in aggregation missing');
 assert(worker.includes("fit_coach_feedback?select=member_id"), 'coach overview lacks durable feedback read');
 console.log('FIT-CONNECT offline regression smoke checks passed.');
 
 const result = require('node:child_process').spawnSync(process.execPath, [
-  '--experimental-vm-modules', '--test', 'coaching-summary.test.mjs', 'coaching-workflow.test.mjs', 'v2-release-safety.test.mjs', 'r2-media.test.mjs', 'public-asset-cache.test.mjs', 'coach-automation.test.mjs', 'tests/exercise-suggestions.test.mjs', 'tests/homework-pt-video.test.cjs', 'tests/install-guide.test.cjs'
+  '--experimental-vm-modules', '--test', 'coaching-summary.test.mjs', 'coaching-workflow.test.mjs', 'v2-release-safety.test.mjs', 'r2-media.test.mjs', 'public-asset-cache.test.mjs', 'coach-automation.test.mjs', 'tests/exercise-suggestions.test.mjs', 'tests/homework-pt-video.test.cjs', 'tests/install-guide.test.cjs', 'tests/app-reliability-push.test.mjs'
 ], { stdio: 'inherit' });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

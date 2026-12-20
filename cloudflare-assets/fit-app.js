@@ -1175,7 +1175,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      if (!res.ok) throw new Error('apps_script_' + res.status);
+      if (!res.ok) throw Object.assign(new Error('apps_script_' + res.status),{status:res.status});
       return res.json();
     }
 
@@ -2176,6 +2176,15 @@
           if(job.timer){clearTimeout(job.timer);job.timer=null;}
           if(job.pending)flushWorkoutSave(job);
         });
+      }
+    });
+
+    window.addEventListener('online',()=>{
+      if(state.appMode!=='member'||!state.isLive)return;
+      const job=workoutSaveJobs.get(workoutSaveKey(state.memberName,state.selectedDate));
+      if(job?.pending?.changes&&!job.processing){
+        job.auth=appsWriteAuth();
+        void flushWorkoutSave(job);
       }
     });
 
@@ -4872,7 +4881,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261220-set-reference').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261221-recovery').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -5205,7 +5214,7 @@
         document.getElementById('btn-coach-logout').addEventListener('click', async () => {
           if(coachQuickSession.busy||coachQuickSession.pending?.running){showToast('일지 처리 또는 영상 전송이 끝난 뒤 로그아웃해 주세요.');return;}
           try {
-            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261220-set-reference');
+            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261221-recovery');
             await loadQuickWorkspace(coachQuickSession);
             if((coachQuickSession.value||coachQuickSession.pending)&&!confirm('로그아웃하면 이 기기의 미등록 임시 일지와 영상이 삭제됩니다. 계속할까요?'))return;
             if(!await clearQuickWorkspace(coachQuickSession)){if(!confirm('기기 임시 기록을 지우지 못했어요. 그래도 로그아웃할까요? 다른 사람과 공유하는 기기라면 브라우저 사이트 데이터도 삭제해 주세요.'))return;coachQuickSession.revoked=true;coachQuickSession.releaseWorkspace?.();}
@@ -5217,6 +5226,12 @@
           try {
             localStorage.removeItem('fit_coach_pw_v2');
             localStorage.removeItem('fit_coach_auto_v1');
+            for(const storage of [localStorage,sessionStorage]){
+              for(let index=storage.length-1;index>=0;index--){
+                const key=storage.key(index);
+                if(key?.startsWith('fit_coach_text_draft_v1_')||key?.startsWith('fit_coach_routine_draft_v1_'))storage.removeItem(key);
+              }
+            }
           } catch {}
           state.appMode = 'member';
           showToast('코치 로그인이 해제되었어요');
@@ -5820,6 +5835,60 @@
       });
     }
 
+    // Opt-in only; fetch public configuration before the tap to preserve the browser's user gesture.
+    let fitPushContext=null;
+    function bindFitPushControls(){
+      const slot=document.getElementById('fit-push-slot');
+      if(!slot||!fitCanGuideInstall()||!state.session||!('serviceWorker' in navigator)||
+        !('PushManager' in window)||!('Notification' in window))return;
+      const member=state.memberName,date=state.selectedDate,session=state.session;
+      const current=()=>state.appMode==='member'&&state.memberName===member&&state.session===session&&
+        document.getElementById('fit-push-slot')===slot;
+      if(!fitPushContext||fitPushContext.member!==member||fitPushContext.session!==session){
+        fitPushContext={member,session,config:postRecords({action:'pushConfig',member,date,session}).catch(()=>null)};
+      }
+      const context=fitPushContext;
+      void context.config.then(async config=>{
+        if(!current()||!config?.available)return;
+        const registration=await navigator.serviceWorker.getRegistration();
+        if(!current()||!registration?.active||!registration.pushManager)return;
+        let sub=await registration.pushManager.getSubscription();
+        if(!current())return;
+        const localKey='fit_push_opt_in_v1_'+encodeURIComponent(member);
+        let optedIn=false;try{optedIn=!!sub&&localStorage.getItem(localKey)==='1';}catch{}
+        const button=document.createElement('button');
+        button.type='button';button.className='w-full min-h-[44px] text-[12px] font-semibold text-[#64748B] text-center';
+        button.textContent=optedIn?'앱 알림 끄기':'PT 일지 · 피드백 알림 받기';
+        slot.replaceChildren(button);
+        button.onclick=async()=>{
+          if(!current())return;
+          button.disabled=true;
+          try{
+            if(optedIn&&sub){
+              const result=await postRecords({action:'pushUnsubscribe',member,date,session,subscription:{endpoint:sub.endpoint}});
+              if(result?.subscribed!==false)throw Error('알림 해제를 확인하지 못했어요');
+              await sub.unsubscribe();
+              try{localStorage.removeItem(localKey);}catch{}
+              button.textContent='PT 일지 · 피드백 알림 받기';optedIn=false;sub=null;
+            }else{
+              if(await Notification.requestPermission()!=='granted'){showToast('알림 권한을 허용해야 받을 수 있어요.');return;}
+              if(!current())return;
+              const raw=atob(config.publicKey.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-config.publicKey.length%4)%4));
+              const applicationServerKey=Uint8Array.from(raw,c=>c.charCodeAt(0));
+              sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
+              if(!current())return;
+              const result=await postRecords({action:'pushSubscribe',member,date,session,subscription:sub.toJSON()});
+              if(result?.subscribed!==true)throw Error('알림 등록을 확인하지 못했어요');
+              try{localStorage.setItem(localKey,'1');}catch{}
+              optedIn=true;button.textContent='앱 알림 끄기';
+              showToast('앱 알림을 설정했어요.');
+            }
+          }catch{showToast('알림을 설정하지 못했어요. 연결과 브라우저 권한을 확인해 주세요.');}
+          finally{button.disabled=false;}
+        };
+      }).catch(()=>{});
+    }
+
     function renderMemberView() {
       if (state.loading) {
         return `<div class="fit-loading" role="status"><span class="fit-sr-only">운동 기록을 불러오는 중이에요</span><div class="fit-loading-hero" aria-hidden="true"><div class="skeleton fit-skel-line fit-skel-short"></div><div class="skeleton fit-skel-line fit-skel-heading"></div><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-body"></div><div class="fit-skel-actions"><div class="skeleton"></div><div class="skeleton"></div></div></div><div class="fit-loading-row" aria-hidden="true"><div class="skeleton fit-skel-icon"></div><div class="fit-skel-copy"><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-line fit-skel-short"></div></div></div><div class="fit-loading-row" aria-hidden="true"><div class="skeleton fit-skel-icon"></div><div class="fit-skel-copy"><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-line fit-skel-short"></div></div></div></div>`;
@@ -5908,6 +5977,7 @@
             ${showUpcomingPt ? ptScheduleCard : ''}
             <div id="fit-install-slot" class="empty:hidden">${renderFitInstallBanner()}</div>
             <div id="fit-install-help-slot" class="empty:hidden">${renderFitInstallHelp()}</div>
+            <div id="fit-push-slot" class="empty:hidden"></div>
             ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
@@ -6651,6 +6721,7 @@
 
     function bindEvents() {
       bindFitInstallControls();
+      bindFitPushControls();
       void syncFitInstallStatus();
 
       document.getElementById('btn-member-day-retry')?.addEventListener('click', () => {
@@ -7130,7 +7201,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261220-set-reference');
+          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261221-recovery');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           const workspace=coachQuickSession;

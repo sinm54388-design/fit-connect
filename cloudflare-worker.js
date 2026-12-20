@@ -191,7 +191,7 @@ async function handleR2Media(request,env) {
   }
 }
 
-const MEMBER_ACTIONS=['appInstallStatus','read','workoutHistory','memberInsights','weightList','weightCreate','weightUpdate','weightDelete','videoPlaybackUrl','directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','dailyCheckin','dietSave','dietPhotoDelete','columnList','assessmentList'];
+const MEMBER_ACTIONS=['pushConfig','pushSubscribe','pushUnsubscribe','appInstallStatus','read','workoutHistory','memberInsights','weightList','weightCreate','weightUpdate','weightDelete','videoPlaybackUrl','directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','dailyCheckin','dietSave','dietPhotoDelete','columnList','assessmentList'];
 const b64url={
   encode:bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
   decode:text=>{
@@ -200,6 +200,126 @@ const b64url={
     return Uint8Array.from(bin,c=>c.charCodeAt(0));
   }
 };
+// Opt-in web push. Configuration is disabled until a dedicated VAPID key is installed.
+// Only allow known browser push services, never arbitrary user-supplied network targets.
+function pushEndpoint(value){
+  try{
+    const url=new URL(value);
+    if(url.protocol!=='https:'||url.port||url.username||url.password||url.hash||url.href.length>2048)return null;
+    if(!['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'].includes(url.hostname)&&
+      !url.hostname.endsWith('.push.apple.com'))return null;
+    return url;
+  }catch{return null;}
+}
+function pushConfig(env){
+  try{
+    const jwk=JSON.parse(env.FIT_PUSH_VAPID_JWK||'null');
+    const subject=String(env.FIT_PUSH_SUBJECT||'');
+    if(!env.FIT_MEDIA||jwk?.kty!=='EC'||jwk.crv!=='P-256'||!/^mailto:[^\s@]+@[^\s@]+$/.test(subject)||
+      [jwk.x,jwk.y,jwk.d].some(x=>typeof x!=='string'||b64url.decode(x).length!==32))return null;
+    const publicKey=b64url.encode(pushConcat(Uint8Array.of(4),b64url.decode(jwk.x),b64url.decode(jwk.y)));
+    return {jwk,subject,publicKey};
+  }catch{return null;}
+}
+function pushConcat(...chunks){
+  const result=new Uint8Array(chunks.reduce((n,c)=>n+c.length,0));
+  let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length;}return result;
+}
+const pushText=value=>new TextEncoder().encode(value);
+async function pushHash(value){return b64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256',pushText(value))));}
+async function pushHkdf(secret,salt,info,length){
+  const key=await crypto.subtle.importKey('raw',secret,'HKDF',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,length*8));
+}
+function validPushSubscription(input){
+  try{
+    const endpoint=pushEndpoint(input?.endpoint);
+    const publicKey=b64url.decode(input?.keys?.p256dh),auth=b64url.decode(input?.keys?.auth);
+    if(!endpoint||publicKey.length!==65||publicKey[0]!==4||auth.length!==16)return null;
+    return {endpoint:endpoint.href,keys:{p256dh:b64url.encode(publicKey),auth:b64url.encode(auth)}};
+  }catch{return null;}
+}
+async function encryptPush(subscription,message){
+  const client=b64url.decode(subscription.keys.p256dh),auth=b64url.decode(subscription.keys.auth);
+  const clientKey=await crypto.subtle.importKey('raw',client,{name:'ECDH',namedCurve:'P-256'},false,[]);
+  const server=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+  const serverPublic=new Uint8Array(await crypto.subtle.exportKey('raw',server.publicKey));
+  const secret=new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH',public:clientKey},server.privateKey,256));
+  const ikm=await pushHkdf(secret,auth,pushConcat(pushText('WebPush: info\0'),client,serverPublic),32);
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const cek=await pushHkdf(ikm,salt,pushText('Content-Encoding: aes128gcm\0'),16);
+  const nonce=await pushHkdf(ikm,salt,pushText('Content-Encoding: nonce\0'),12);
+  const key=await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['encrypt']);
+  const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce},key,pushConcat(pushText(JSON.stringify(message)),Uint8Array.of(2))));
+  return pushConcat(salt,Uint8Array.of(0,0,16,0,65),serverPublic,ciphertext);
+}
+async function pushAuthorization(config,endpoint){
+  const key=await crypto.subtle.importKey('jwk',config.jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+  const header=b64url.encode(pushText(JSON.stringify({typ:'JWT',alg:'ES256'})));
+  const claims=b64url.encode(pushText(JSON.stringify({aud:endpoint.origin,exp:Math.floor(Date.now()/1000)+3600,sub:config.subject})));
+  const data=header+'.'+claims;
+  const sig=new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,pushText(data)));
+  return 'vapid t='+data+'.'+b64url.encode(sig)+', k='+config.publicKey;
+}
+async function pushMemberPrefix(account){
+  return 'private-push/v1/member/'+await pushHash(JSON.stringify([account.id,account.worker_link_generation??null]))+'/';
+}
+async function pushSubscriptionAction(env,account,input,config){
+  if(!config)return json({status:'success',available:false});
+  if(input.action==='pushConfig')return json({status:'success',available:true,publicKey:config.publicKey});
+  const endpoint=pushEndpoint(input.subscription?.endpoint);
+  if(!endpoint)return json({status:'error',code:'invalid_subscription'},400);
+  const prefix=await pushMemberPrefix(account);
+  const hash=await pushHash(endpoint.href),ownerKey='private-push/v1/owner/'+hash;
+  const old=await env.FIT_MEDIA.get(ownerKey);
+  const owner=old?await old.text():'';
+  if(input.action==='pushUnsubscribe'){
+    if(owner&&owner!==prefix)return json({status:'error',code:'subscription_owner_mismatch'},409);
+    await env.FIT_MEDIA.delete(prefix+hash);
+    if(owner===prefix)await env.FIT_MEDIA.delete(ownerKey);
+    return json({status:'success',subscribed:false});
+  }
+  if(owner&&owner!==prefix)return json({status:'error',code:'subscription_owner_mismatch'},409);
+  const sub=validPushSubscription(input.subscription);
+  if(!sub)return json({status:'error',code:'invalid_subscription'},400);
+  // Verify the supplied public key before storing.
+  try{await crypto.subtle.importKey('raw',b64url.decode(sub.keys.p256dh),{name:'ECDH',namedCurve:'P-256'},false,[]);}
+  catch{return json({status:'error',code:'invalid_subscription'},400);}
+  const existing=await env.FIT_MEDIA.list({prefix,limit:11});
+  if(existing.objects.length>=10&&!existing.objects.some(o=>o.key===prefix+hash))return json({status:'error',code:'subscription_limit'},409);
+  await env.FIT_MEDIA.put(prefix+hash,JSON.stringify(sub));
+  await env.FIT_MEDIA.put(ownerKey,prefix);
+  return json({status:'success',subscribed:true});
+}
+async function sendMemberPush(env,account,date,kind,identity){
+  const config=pushConfig(env);
+  if(!config||!account?.id||!account.worker_link_generation||account.is_archived||!memberLinkCurrent(account))return;
+  const prefix=await pushMemberPrefix(account);
+  const subscriptions=await env.FIT_MEDIA.list({prefix,limit:10});
+  if(!subscriptions.objects.length)return;
+  const eventId=await pushHash(JSON.stringify([date,kind,kind==='feedback'?identity:null]));
+  // At-most-once notification per exact saved payload. A notification failure never rolls back a successful journal write.
+  const marker=await env.FIT_MEDIA.put('private-push/v1/event/'+await pushHash(prefix)+ '/'+eventId,'1',{onlyIf:{etagDoesNotMatch:'*'}});
+  if(!marker)return;
+  await Promise.allSettled(subscriptions.objects.map(async object=>{
+    const hash=object.key.slice(prefix.length);
+    const owner=await env.FIT_MEDIA.get('private-push/v1/owner/'+hash);
+    if(!owner||await owner.text()!==prefix)return;
+    const stored=await env.FIT_MEDIA.get(object.key);
+    const sub=stored&&validPushSubscription(await stored.json());
+    if(!sub)return;
+    const endpoint=pushEndpoint(sub.endpoint);
+    const body=await encryptPush(sub,{kind,tag:'fit-'+kind+'-'+date});
+    const reply=await fetch(endpoint.href,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+      headers:{Authorization:await pushAuthorization(config,endpoint),'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'3600'},body});
+    if([404,410].includes(reply.status))await env.FIT_MEDIA.delete(object.key);
+  }));
+}
+function queueMemberPush(ctx,env,account,date,kind,identity){
+  if(!ctx?.waitUntil||!pushConfig(env))return;
+  ctx.waitUntil(sendMemberPush(env,account,date,kind,identity).catch(()=>{}));
+}
+
 async function sessionKey(secret) {
   return crypto.subtle.importKey('raw',new TextEncoder().encode(secret),
     {name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -756,7 +876,7 @@ function routineReference(r,date) {
   const completed=Array.isArray(r.completedSets)?r.completedSets.slice(0,count||30).filter(Boolean).length:null;
   return {date,type:r.routineType==='homework'?'homework':'pt',sets:count||'',completed,groups};
 }
-async function handleRecords(request,env) {
+async function handleRecords(request,env,ctx) {
   const requestStarted=performance.now();
   const rejected=validateJsonPost(request);
   if(rejected)return rejected;
@@ -784,7 +904,7 @@ async function handleRecords(request,env) {
       await validCoachCookie(request,env))
     input.password=env.TRAINER_PASSWORD;
   const directVideo=['directVideoBegin','directVideoFinish','directVideoList','directVideoPlay','directVideoFeedback','directVideoRead','directVideoDelete'].includes(action);
-  if(!['appInstallStatus','read','verify','trainerOverview','trainerVideoQueue','coachAutomationStatus','coachVisionSuggest','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave','coachMealCheck'].includes(action)&&!directVideo&&!weightAction)
+  if(!['pushConfig','pushSubscribe','pushUnsubscribe','appInstallStatus','read','verify','trainerOverview','trainerVideoQueue','coachAutomationStatus','coachVisionSuggest','listMembersFast','coachPtWeek','workoutHistory','memberInsights','memberSession','videoPlaybackUrl','dailyCheckin','dietSave','dietPhotoDelete','coachFeedbackSave','memberRegister','memberArchive','memberLinkRotate','columnList','columnSave','assessmentList','assessmentSave','coachPrefsList','coachPrefsSave','coachMealFeedbackSave','coachMealCheck'].includes(action)&&!directVideo&&!weightAction)
     return json({status:'error',code:'read_only'},405);
   const member=String(input.member||'').trim();
   // Older magazine clients omitted the date. Use today in Korea for legacy link verification.
@@ -857,7 +977,7 @@ async function handleRecords(request,env) {
       return json({status:'success'},200,cookie?{'Set-Cookie':cookie}:{});
     }
   }
-  const needsMember=action==='appInstallStatus'||weightAction||directVideo||action==='coachPtWeek'||action==='assessmentList'||action==='assessmentSave'||action==='read'||action==='workoutHistory'||action==='memberInsights'||action==='videoPlaybackUrl'||action==='dailyCheckin'||action==='dietSave'||action==='dietPhotoDelete'||action==='coachFeedbackSave'||action==='coachMealFeedbackSave'||action==='coachMealCheck';
+  const needsMember=['pushConfig','pushSubscribe','pushUnsubscribe'].includes(action)||action==='appInstallStatus'||weightAction||directVideo||action==='coachPtWeek'||action==='assessmentList'||action==='assessmentSave'||action==='read'||action==='workoutHistory'||action==='memberInsights'||action==='videoPlaybackUrl'||action==='dailyCheckin'||action==='dietSave'||action==='dietPhotoDelete'||action==='coachFeedbackSave'||action==='coachMealFeedbackSave'||action==='coachMealCheck';
   if(!validDay(date)||(needsMember&&(!member||member.length>100)))
     return json({status:'error',code:'invalid_query'},400);
   if(action==='coachVisionSuggest'){
@@ -1187,6 +1307,11 @@ async function handleRecords(request,env) {
     const managed=initialAccount!==undefined ? initialAccount : snapshot ? snapshot.member : nativeAccount ?? (await supaGet('/rest/v1/fit_members?select=id,is_archived,'+MEMBER_LINK_FIELDS+'&name=eq.'+
       encodeURIComponent(member)+'&limit=1','member_status'))[0];
     if(managed?.is_archived)return json({status:'denied',code:'member_archived'},403);
+    if(['pushConfig','pushSubscribe','pushUnsubscribe'].includes(action)){
+      if(input.password!==undefined||typeof input.session!=='string'||!managed?.id||!managed.worker_link_generation)
+        return json({status:'denied',code:'unauthorized'},403);
+      return await pushSubscriptionAction(env,managed,input,pushConfig(env));
+    }
     if(action==='appInstallStatus'){
       if(input.password!==undefined||typeof input.session!=='string'||!managed?.id)
         return json({status:'denied',code:'unauthorized'},403);
@@ -1296,6 +1421,7 @@ async function handleRecords(request,env) {
       if(!['breakfast','lunch','dinner','snack'].includes(mealKey)||feedback===null||feedback.length>3000)return json({status:'error',code:'invalid_meal_feedback'},400);
       const rows=await supaWrite('/rest/v1/fit_meal_feedback?on_conflict=member_id,record_date,meal_key','POST',{member_id:memberId,record_date:date,meal_key:mealKey,feedback,...(feedback?{checked_at:new Date().toISOString(),review_invalidated:false}:{}),updated_at:new Date().toISOString()},'meal_feedback_save');
       if(rows?.[0]?.feedback!==feedback)return json({status:'error',code:'save_unconfirmed'},502);
+      if(feedback)queueMemberPush(ctx,env,managed,date,'feedback',[mealKey,feedback]);
       return json({status:'success',feedback,checkedAt:rows[0].checked_at,invalidated:rows[0].review_invalidated});
     }
     if(action==='coachFeedbackSave'){
@@ -1311,6 +1437,7 @@ async function handleRecords(request,env) {
         workout_feedback:workout,diet_feedback:diet,updated_at:new Date().toISOString()
       },'coach_feedback_write');
       if(!rows?.length)return json({status:'error',code:'feedback_write_unconfirmed'},502);
+      if(header||workout||diet)queueMemberPush(ctx,env,managed,date,'feedback',[header,workout,diet]);
       return json({status:'success'});
     }
     if(action==='dietPhotoDelete'){
@@ -1622,7 +1749,7 @@ async function handleRecords(request,env) {
   }
 }
 // Same-origin bridge for the existing Apps Script POST API. Auth remains in Apps Script.
-async function handleAppsScriptPost(request,env) {
+async function handleAppsScriptPost(request,env,ctx) {
   const rejected=validateJsonPost(request);
   if(rejected)return rejected;
   let input;
@@ -1667,6 +1794,12 @@ async function handleAppsScriptPost(request,env) {
           signal:AbortSignal.timeout(8000)
         });
         if(!saved.ok)return json({status:'error',code:'daily_save_failed'},502);
+        if(trainer&&Array.isArray(input.data?.routines)){
+          for(const kind of ['pt','homework']){
+            const routines=input.data.routines.filter(r=>r?.routineType===kind);
+            if(routines.length)queueMemberPush(ctx,env,found,input.date,kind,routines.map(r=>[r.id,r.name,r.weight,r.reps,r.sets,r.setDetails]));
+          }
+        }
         return json({status:'success'});
       }
       if(found?.worker_link_generation&&!trainer){
@@ -1732,7 +1865,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '867274961db9226c'],
+  ['/fit-app.js', '75218165bf85222a'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {
@@ -1747,7 +1880,7 @@ export default {
   async scheduled(event,env,ctx) {
     ctx.waitUntil(scheduledAutomation(env,event.scheduledTime));
   },
-  async fetch(request,env) {
+  async fetch(request,env,ctx) {
     const requestUrl = new URL(request.url);
     const path=requestUrl.pathname;
     if(path==='/member-manifest.webmanifest') {
@@ -1776,8 +1909,8 @@ export default {
     if(VERSIONED_PUBLIC_ASSETS.has(path)&&(request.method==='GET'||request.method==='HEAD'))
       return serveVersionedPublicAsset(request,env,requestUrl);
     if(path===R2_MEDIA_ROUTE)return handleR2Media(request,env);
-    if(path==='/api/records')return handleRecords(request,env);
-    if(path==='/api/apps-script')return handleAppsScriptPost(request,env);
+    if(path==='/api/records')return handleRecords(request,env,ctx);
+    if(path==='/api/apps-script')return handleAppsScriptPost(request,env,ctx);
     if(path.startsWith('/api/'))return json({status:'error',code:'not_found'},404);
     if(APP_DOCUMENTS.has(path)&&(request.method==='GET'||request.method==='HEAD'))
       return serveAppDocument(request,env,APP_DOCUMENTS.get(path));

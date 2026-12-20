@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-20T18:25:15Z",
+  "updatedAt": "2026-12-20T18:30:29Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -43,7 +43,7 @@
     {
       "id": "TASK-003",
       "title": "App reliability and opt-in web push",
-      "status": "in_progress",
+      "status": "handoff_ready",
       "priority": "high",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-003-app-reliability-push",
@@ -55,13 +55,31 @@
         "docs/PUSH_SETUP.md"
       ],
       "acceptanceCriteria": [],
-      "unfinishedItems": [],
+      "unfinishedItems": [
+        "PR CI",
+        "human production approval",
+        "VAPID config",
+        "physical device delivery"
+      ],
       "history": [
         {
           "at": "2026-12-20T18:25:15Z",
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-003-app-reliability-push"
+        },
+        {
+          "at": "2026-12-20T18:30:29Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Implemented bounded upload retry, scoped draft recovery, gated opt-in Web Push with encryption and dedup; offline smoke 113/113"
+        },
+        {
+          "at": "2026-12-20T18:30:29Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
         }
       ]
     }

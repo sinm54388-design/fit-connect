@@ -6,7 +6,7 @@ const app=fs.readFileSync('cloudflare-assets/fit-app.js','utf8');
 const section=app.slice(app.indexOf('    // Install guidance is device-local'),app.indexOf('    function renderMemberView()'));
 function harness(ua, {platform='',touch=0,installed=false,mode='member',verified=true}={}) {
   const db=new Map(), sessionDb=new Map(), events={}, nodes=new Map(), context=vm.createContext({
-    URL,URLSearchParams,navigator:{userAgent:ua,platform,maxTouchPoints:touch,standalone:installed},
+    URL,URLSearchParams,setTimeout,clearTimeout,navigator:{userAgent:ua,platform,maxTouchPoints:touch,standalone:installed},
     window:{addEventListener:(k,v)=>events[k]=v,matchMedia:()=>({matches:false})},
     localStorage:{getItem:k=>db.get(k),setItem:(k,v)=>db.set(k,v)},
     sessionStorage:{getItem:k=>sessionDb.get(k),setItem:(k,v)=>sessionDb.set(k,v)},
@@ -60,8 +60,8 @@ test('installed iOS or standalone app hides guide; native Android appinstalled h
 test('dismissal replaces expanded banner in place and rebinds the persistent controls',()=>{
   const h=harness('Android Chrome');let markup='',bound=0;
   h.nodes.set('fit-install-banner',{set outerHTML(v){markup=v;}});
-  h.nodes.set('fit-install-open',{addEventListener(){bound++;}});
-  h.nodes.set('fit-install-reopen',{addEventListener(){bound++;}});
+  h.nodes.set('fit-install-open',{set onclick(v){bound++;}});
+  h.nodes.set('fit-install-reopen',{set onclick(v){bound++;}});
   h.eval('dismissFitInstallGuide()');
   assert.match(markup,/id="fit-install-reopen"/);assert.doesNotMatch(markup,/id="fit-install-dismiss"/);assert.equal(bound,2);
 });
@@ -125,10 +125,10 @@ test('iOS standalone launch syncs install to separate Safari storage; other memb
   assert.equal(requests[0].installed,true);
   const browser=harness('iPhone Safari');
   installAccount(browser,requests,accountDB);
-  assert.equal(browser.eval('renderFitInstallBanner()'),''); // avoid briefly flashing before status loads
+  assert.match(browser.eval('renderFitInstallBanner()'),/앱 설치 방법/); // immediately reachable while status loads
   await browser.eval('syncFitInstallStatus()');
   assert.equal(browser.eval('renderFitInstallBanner()'),'');
-  assert.match(browser.eval('renderFitInstallHelp()'),/다른 기기에서 앱 설치 방법/);
+  assert.match(browser.eval('renderFitInstallHelp()'),/앱 설치 방법 · 다른 기기에서 설치하기/);
   assert.equal(browser.db.size,0); // independent Safari storage
   for(const [ua,member] of [['iPhone Safari','OTHER'],['Android Chrome','QA']]){
     const h=harness(ua);installAccount(h,requests,accountDB,member);
@@ -180,4 +180,37 @@ test('manifest has stable root id and self-related webapp for browser-native det
   assert.equal(m.id,'/');assert.equal(m.start_url,'/');assert.equal(m.display,'standalone');
   assert.deepEqual(m.related_applications,[{platform:'webapp',url:'/manifest.webmanifest',id:'https://fit-connect.sinm54388.workers.dev/'}]);
   assert.equal(m.prefer_related_applications,false);
+});
+
+test('uninstalled mobile member can open the guide immediately even while native/app account status never settles',async()=>{
+  const h=harness('Android Chrome'),requests=[],db=new Map();
+  installAccount(h,requests,db);
+  h.context.navigator.getInstalledRelatedApps=()=>new Promise(()=>{});
+  h.context.postRecords=()=>new Promise(()=>{});
+  void h.eval('syncFitInstallStatus()');
+  assert.match(h.eval('renderFitInstallBanner()'),/id="fit-install-open"/);
+  assert.match(h.eval('renderFitInstallBanner()'),/아이폰 · 아이패드 · 갤럭시 모두 가능/);
+  let html='';
+  h.context.openModal=(_,markup)=>{html=markup;};
+  h.context.document.querySelectorAll=()=>[];
+  h.eval('openFitInstallGuide()');
+  assert.match(html,/data-fit-install-platform="ios"/);
+  assert.match(html,/data-fit-install-platform="android"/);
+});
+test('confirmed account suppression still exposes a manual install link by the top home card',()=>{
+  const h=harness('iPhone Safari');installAccount(h,[],new Map());
+  h.eval('fitInstallSync={scope:fitInstallScope(),installed:true,pending:false}');
+  assert.equal(h.eval('renderFitInstallBanner()'),'');
+  assert.match(h.eval('renderFitInstallHelp()'),/앱 설치 방법/);
+  assert.ok(app.indexOf('id="fit-install-help-slot"') - app.indexOf('id="fit-install-slot"') < 200);
+});
+test('native related apps timeout does not prevent checking the member server',async()=>{
+  const h=harness('Android Chrome'),requests=[];
+  installAccount(h,requests,new Map());
+  h.context.navigator.getInstalledRelatedApps=()=>new Promise(()=>{});
+  h.context.setTimeout=(fn)=>{fn();return 123;};
+  h.context.clearTimeout=()=>{};
+  await h.eval('syncFitInstallStatus()');
+  assert.equal(requests.length,1);
+  assert.match(h.eval('renderFitInstallBanner()'),/홈 화면에 앱처럼 추가하기/);
 });

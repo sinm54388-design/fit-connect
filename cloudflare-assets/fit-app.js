@@ -5254,13 +5254,13 @@
     let renderedNavKey;
     function renderBottomNav() {
       const nav = document.getElementById('bottom-nav');
-      document.getElementById('member-fab-wrap').style.display =
-        state.appMode === 'member' && !state.loading && !state.dayReadError ? 'flex' : 'none';
+      const showQuickAction = state.appMode === 'member' && !state.loading && !state.dayReadError;
+      document.getElementById('member-fab-wrap').style.display = showQuickAction ? 'flex' : 'none';
       const unread = state.appMode === 'member' && hasUnreadFeedback();
-      const navKey = state.appMode === 'member' ? `member:${state.memberTab}:${unread}` : `coach:${state.coachTab}`;
+      const navKey = state.appMode === 'member' ? `member:${state.memberTab}:${unread}:${showQuickAction}` : `coach:${state.coachTab}`;
       if (renderedNavKey === navKey) return;
       if (state.appMode === 'member') {
-        nav.className = 'fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200/70 grid grid-cols-5 px-2 pt-2 pb-3';
+        nav.className = 'fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200/70 grid grid-cols-5 px-2 pt-2 pb-3 fit-member-nav' + (showQuickAction ? ' fit-has-quick-action' : '');
         const tabs = [
           { id: 'report', label: '홈', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
           { id: 'lesson', label: '운동일지', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
@@ -5270,9 +5270,9 @@
         ];
         nav.innerHTML = tabs.map(t => {
           const act = state.memberTab === t.id;
-          return `<button type="button" data-tab="${t.id}" class="m-nav-btn tap-scale flex flex-col items-center justify-center py-0.5 ${act ? 'text-[#1D4ED8]' : 'text-[#9CA3AF]'}"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="${act ? '2.3' : '1.7'}" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${t.icon}"/></svg><span class="text-[10px] mt-1 ${act ? 'font-bold' : 'font-medium'}">${t.label}${t.id === "feedback" && unread ? " •" : ""}</span></button>`;
+          return `<button type="button" data-tab="${t.id}" aria-current="${act ? 'page' : 'false'}" class="m-nav-btn tap-scale flex flex-col items-center justify-center py-0.5 ${act ? 'text-[#1D4ED8]' : 'text-[#9CA3AF]'}"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="${act ? '2.3' : '1.7'}" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${t.icon}"/></svg><span class="text-[10px] mt-1 ${act ? 'font-bold' : 'font-medium'}">${t.label}${t.id === "feedback" && unread ? " •" : ""}</span></button>`;
         }).join('');
-        nav.querySelectorAll('.m-nav-btn').forEach(b => b.addEventListener('click', () => { state.memberTab = b.dataset.tab; if(state.memberTab==='lesson'&&state.lessonView==='today')state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; if(state.memberTab === 'feedback') markFeedbackSeen(); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+        nav.querySelectorAll('.m-nav-btn').forEach(b => b.addEventListener('click', () => { if (state.memberTab === b.dataset.tab) return; state.fabOpen = false; state.memberTab = b.dataset.tab; if(state.memberTab==='lesson'&&state.lessonView==='today')state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; if(state.memberTab === 'feedback') markFeedbackSeen(); renderAll(); window.scrollTo({ top: 0, behavior: 'instant' }); }));
       } else {
         nav.className = 'fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200/70 grid grid-cols-2 px-6 pt-2 pb-3';
         const tabs = [
@@ -5281,9 +5281,9 @@
         ];
         nav.innerHTML = tabs.map(t => {
           const act = state.coachTab === t.id;
-          return `<button type="button" data-tab="${t.id}" class="c-nav-btn tap-scale flex flex-col items-center justify-center py-0.5 ${act ? 'text-[#1D4ED8]' : 'text-[#9CA3AF]'}"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="${act ? '2.3' : '1.7'}" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${t.icon}"/></svg><span class="text-[11px] mt-1 ${act ? 'font-extrabold' : 'font-medium'}">${t.label}</span></button>`;
+          return `<button type="button" data-tab="${t.id}" aria-current="${act ? 'page' : 'false'}" class="c-nav-btn tap-scale flex flex-col items-center justify-center py-0.5 ${act ? 'text-[#1D4ED8]' : 'text-[#9CA3AF]'}"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="${act ? '2.3' : '1.7'}" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${t.icon}"/></svg><span class="text-[11px] mt-1 ${act ? 'font-extrabold' : 'font-medium'}">${t.label}</span></button>`;
         }).join('');
-        nav.querySelectorAll('.c-nav-btn').forEach(b => b.addEventListener('click', () => { state.coachTab = b.dataset.tab; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+        nav.querySelectorAll('.c-nav-btn').forEach(b => b.addEventListener('click', () => { if (state.coachTab === b.dataset.tab) return; state.coachTab = b.dataset.tab; renderAll(); window.scrollTo({ top: 0, behavior: 'instant' }); }));
       }
       renderedNavKey = navKey;
     }
@@ -5822,7 +5822,7 @@
 
     function renderMemberView() {
       if (state.loading) {
-        return `<div class="space-y-3.5"><div class="h-60 rounded-[26px] skeleton"></div><div class="grid grid-cols-2 gap-3"><div class="h-32 rounded-[22px] skeleton"></div><div class="h-32 rounded-[22px] skeleton"></div></div><div class="h-40 rounded-[24px] skeleton"></div></div>`;
+        return `<div class="fit-loading" role="status"><span class="fit-sr-only">운동 기록을 불러오는 중이에요</span><div class="fit-loading-hero" aria-hidden="true"><div class="skeleton fit-skel-line fit-skel-short"></div><div class="skeleton fit-skel-line fit-skel-heading"></div><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-body"></div><div class="fit-skel-actions"><div class="skeleton"></div><div class="skeleton"></div></div></div><div class="fit-loading-row" aria-hidden="true"><div class="skeleton fit-skel-icon"></div><div class="fit-skel-copy"><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-line fit-skel-short"></div></div></div><div class="fit-loading-row" aria-hidden="true"><div class="skeleton fit-skel-icon"></div><div class="fit-skel-copy"><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-line fit-skel-short"></div></div></div></div>`;
       }
 
       const wr = getWorkoutRate();
@@ -5904,7 +5904,7 @@
             `;
 
         return `
-          <div class="space-y-3.5 animate-in">
+          <div class="space-y-3.5 fit-home">
             ${showUpcomingPt ? ptScheduleCard : ''}
             <div id="fit-install-slot" class="empty:hidden">${renderFitInstallBanner()}</div>
             <div id="fit-install-help-slot" class="empty:hidden">${renderFitInstallHelp()}</div>
@@ -5913,7 +5913,7 @@
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
 
             <!-- Hero Card -->
-            <section class="hero-navy rounded-[26px] p-5 text-white shadow-[0_14px_30px_rgba(30,58,138,0.28)]">
+            <section class="fit-home-hero hero-navy rounded-[26px] p-5 text-white shadow-[0_14px_30px_rgba(30,58,138,0.28)]">
               <div class="flex items-center justify-between gap-3">
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
@@ -5931,7 +5931,7 @@
 
               </div>
 
-              <div class="mt-4 p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 space-y-2.5">
+              <div class="fit-home-coach-note mt-4 p-3.5 rounded-2xl bg-white/10 border border-white/15 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <span class="text-[11px] font-bold text-white/90">FROM 명진 트레이너</span>
                   <button type="button" id="go-lesson" class="text-[11px] font-bold text-[#60A5FA]">운동일지 ›</button>
@@ -6007,7 +6007,7 @@
           .filter(it => normKey(it.name).includes(normKey(state.lessonSearch)))
           .sort((a, b) => (b.lastDate || '').localeCompare(a.lastDate || ''));
         return `
-          <div class="space-y-3.5 animate-in">
+          <div class="space-y-3.5">
             <div class="hero-navy rounded-[24px] p-5 text-white">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <span class="text-[12px] font-bold text-[#60A5FA]">${state.selectedDate} 운동일지</span>
@@ -6132,7 +6132,7 @@
 
       if (state.memberTab === 'diet') {
         return `
-          <div class="space-y-3.5 animate-in">
+          <div class="space-y-3.5">
             <div class="card-teal rounded-[24px] p-5 text-white">
               <p class="text-[12px] font-bold text-white/80">오늘 섭취 칼로리</p>
               <p class="text-[28px] font-extrabold tabular-nums mt-1">${ds.kcal.toLocaleString()} <span class="text-[14px] font-medium text-white/80">/ ${state.targetKcal.toLocaleString()} kcal</span></p>
@@ -6178,7 +6178,7 @@
         const w = state.insights?.weekly?.current || { days: 0, sets: 0, exercises: 0 };
         const imps = state.insights?.weekly?.improvements || [];
         return `
-          <div class="space-y-3.5 animate-in">
+          <div class="space-y-3.5">
             <section class="rounded-[24px] bg-white border border-gray-200 p-4 flex items-center justify-between gap-3">
               <div><h2 class="text-[16px] font-bold">체중 기록</h2><p class="text-[12px] text-gray-500">날짜별 기록 · 7일 / 30일 변화</p></div>
               <button id="fit-open-weight" class="px-3 py-2.5 rounded-xl hero-navy text-white text-[12px] font-bold">기록 ›</button>
@@ -6268,7 +6268,7 @@
       const memos = state.record.memos || [];
       const feedbackNotes = [...new Set([state.record.headerMessage,state.record.feedback?.workout,state.record.feedback?.diet].map(v=>String(v||'').trim()).filter(Boolean))];
       return `
-        <div class="space-y-3.5 animate-in">
+        <div class="space-y-3.5">
           <div class="bg-white rounded-[24px] p-5 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-[16px] font-bold text-[#111827]">코치 · 회원 메모</h2>
@@ -6400,7 +6400,7 @@
           <section role="status" class="rounded-2xl bg-white p-5 space-y-3">
             <h2 class="text-base font-extrabold text-[#0F172A]">${loading ? '선택한 날짜의 현황을 불러오는 중이에요'
               : login ? '코치 로그인이 필요해요' : '선택한 날짜의 현황을 불러오지 못했어요'}</h2>
-            ${loading ? '' : `<button type="button" id="coach-refresh-overview" class="tap-scale rounded-xl hero-navy px-4 py-2 text-sm font-bold text-white">
+            ${loading ? '<div class="fit-coach-loading" aria-hidden="true"><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-body"></div><div class="skeleton fit-skel-line fit-skel-short"></div></div>' : `<button type="button" id="coach-refresh-overview" class="tap-scale rounded-xl hero-navy px-4 py-2 text-sm font-bold text-white">
               ${login ? '다시 로그인' : '다시 불러오기'}</button>`}
           </section>
         `;
@@ -6442,8 +6442,12 @@
         });
 
         return `
-          <div class="space-y-3.5 animate-in">
-            <section class="bg-white rounded-[24px] p-4 space-y-2.5 shadow-sm"><div class="flex items-center justify-between"><h2 class="text-[16px] font-extrabold text-[#111827]">${state.selectedDate === getTodayKST() ? '오늘의 PT 수업' : '선택 날짜 PT 수업'}</h2><span class="text-[12px] font-bold text-[#475569]">${scheduled.length}명</span></div>${scheduled.length ? scheduled.map(m=>`<button type="button" data-coach-search-name="${escapeHtml(m.name)}" ${m.name.includes(state.coachSearch || '') ? '' : 'style="display:none"'} data-cname="${escapeHtml(m.name)}" class="c-detail-btn tap-scale w-full flex items-center gap-3 bg-[#F4F6F9] rounded-xl px-3 py-3 text-left"><span class="text-[14px] font-extrabold text-[#1D4ED8] shrink-0">${escapeHtml(m.ptTime||'시간 미정')}</span><span class="flex-1 min-w-0 text-[14px] font-bold text-[#111827]">${escapeHtml(m.name)} 회원님</span><span class="text-[11px] font-bold text-[#0F766E] shrink-0">${m.ptCompleted ? '일지 보기 ›' : '일지 작성 ›'}</span></button>`).join('') : '<p class="text-[12px] text-[#475569]">등록된 PT 일정이 없습니다.</p>'}</section>
+          <div class="space-y-3.5">
+            <section class="bg-white rounded-[24px] p-4 space-y-2.5 shadow-sm"><div class="flex items-center justify-between"><h2 class="text-[16px] font-extrabold text-[#111827]">${state.selectedDate === getTodayKST() ? '오늘의 PT 수업' : '선택 날짜 PT 수업'}</h2><span class="text-[12px] font-bold text-[#475569]">${scheduled.length}명</span></div>${state.isLive && state.trainerPassword ? `              <button type="button" id="coach-quick-registration"
+                class="fit-coach-quick-action tap-scale flex w-full items-center justify-between gap-3 rounded-2xl hero-navy px-4 py-3 text-left text-white">
+                <span class="text-[14px] font-extrabold">수업 중 빠른 기록</span>
+                <span id="coach-quick-queue-status" class="text-[11px] font-bold text-white/90">${coachQuickSession.pending?(coachQuickSession.pending.running?'영상 전송 중':'이어서 등록'):'열기'}</span>
+              </button>` : ''}${scheduled.length ? scheduled.map(m=>`<button type="button" data-coach-search-name="${escapeHtml(m.name)}" ${m.name.includes(state.coachSearch || '') ? '' : 'style="display:none"'} data-cname="${escapeHtml(m.name)}" class="c-detail-btn tap-scale w-full flex items-center gap-3 bg-[#F4F6F9] rounded-xl px-3 py-3 text-left"><span class="text-[14px] font-extrabold text-[#1D4ED8] shrink-0">${escapeHtml(m.ptTime||'시간 미정')}</span><span class="flex-1 min-w-0 text-[14px] font-bold text-[#111827]">${escapeHtml(m.name)} 회원님</span><span class="text-[11px] font-bold text-[#0F766E] shrink-0">${m.ptCompleted ? '일지 보기 ›' : '일지 작성 ›'}</span></button>`).join('') : '<p class="text-[12px] text-[#475569]">등록된 PT 일정이 없습니다.</p>'}</section>
             <section class="hero-navy rounded-[26px] p-5 text-white space-y-3.5">
               <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-[#5EEAD4]">${state.selectedDate} 코칭 브리핑</span>
@@ -6484,11 +6488,7 @@
                 <span><strong class="block text-[14px] font-extrabold">AI 업무센터</strong><span class="block text-[11px] text-[#475569]">자동 업무 분류 · 운영 점검</span></span>
                 <span class="text-[12px] font-bold">${coachAutomationTasks(list,state.selectedDate).length}건 ›</span>
               </button>
-              <button type="button" id="coach-quick-registration"
-                class="tap-scale flex w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm text-[#1E3A8A]">
-                <span class="text-[14px] font-extrabold">수업 중 빠른 기록</span>
-                <span id="coach-quick-queue-status" class="text-[11px] font-bold text-[#475569]">${coachQuickSession.pending?(coachQuickSession.pending.running?'영상 전송 중':'이어서 등록'):'열기'}</span>
-              </button>
+
             ` : ''}
 
             <div class="space-y-2.5">
@@ -6527,7 +6527,7 @@
 
       // Second Coach Tab: '회원 · 매거진'
       return `
-        <div class="space-y-3.5 animate-in">
+        <div class="space-y-3.5">
           <!-- Magazine Management Card -->
           <section class="bg-white rounded-[24px] p-5 shadow-sm space-y-3">
             <div class="flex items-center justify-between gap-2">
@@ -6589,10 +6589,12 @@
     function updateFabUI() {
       const menu = document.getElementById('fab-menu');
       const icon = document.getElementById('fab-icon');
+      document.getElementById('fab-toggle')?.setAttribute?.('aria-expanded', String(Boolean(state.fabOpen)));
       if (state.fabOpen) { menu.classList.remove('hidden'); menu.classList.add('flex'); icon.style.transform = 'rotate(45deg)'; }
       else { menu.classList.add('hidden'); menu.classList.remove('flex'); icon.style.transform = 'rotate(0deg)'; }
     }
 
+    let renderedScreenKey;
     function renderAll() {
       try {
         if(state.appMode==='member' && state.memberTab==='feedback' && !state.loading && !state.dayReadError) markFeedbackSeen();
@@ -6600,6 +6602,9 @@
         renderBottomNav();
         const main = document.getElementById('main-content');
         if (!main) throw new Error('main-content missing');
+        const busy = state.appMode === 'member' ? state.loading : state.coachOverviewStatus === 'loading' && state.coachOverviewDate !== state.selectedDate;
+        main.setAttribute?.('aria-busy', String(Boolean(busy)));
+        const screenKey = state.appMode === 'member' ? 'member:' + state.memberTab : 'coach:' + state.coachTab;
         const previousHomeWeight=main.querySelector?.('#home-weight-quick');
         if (state.appMode === 'member' && !state.loading && state.dayReadError) {
           const { denied, cached, linkExpired } = state.dayReadError;
@@ -6618,6 +6623,12 @@
           const freshHomeWeight=main.querySelector?.('#home-weight-quick');
           if(freshHomeWeight&&previousHomeWeight?.dataset?.scope===JSON.stringify([state.memberName,getTodayKST()]))freshHomeWeight.replaceWith(previousHomeWeight);
         }
+        // Animate only navigation / first ready paint, not save, timer, or background updates.
+        if (!busy && renderedScreenKey !== screenKey) {
+          main.firstElementChild?.classList.add('fit-screen-enter');
+          renderedScreenKey = screenKey;
+        }
+        if (busy) renderedScreenKey = undefined;
         updateFabUI();
         updateFloatingTimerUI();
         bindEvents();

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>FIT-CONNECT</title>
   <meta name="theme-color" content="#0B132B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -63,7 +63,7 @@
       }, true);
     })();
   </script>
-  <script defer src="/fit-app.js?v=c83cc2a65371540d"></script>
+  <script defer src="/fit-app.js?v=867274961db9226c"></script>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/fit-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="120x120" href="/apple-touch-icon.png?v=20261123" />
@@ -142,14 +142,74 @@
     .fit-install-entry-action { background: #49463D; color: #FFFFFF; border-radius: 10px; font-size: 12px; font-weight: 800; padding: 8px; min-height: 44px; white-space: nowrap; }
     .fit-install-entry-dismiss { grid-column: 2 / -1; justify-self: end; color: #625C52; font-size: 12px; min-height: 32px; padding: 4px 8px; }
     @media (max-width: 340px) { .fit-install-entry { grid-template-columns: 36px minmax(0,1fr); } .fit-install-entry img { width: 36px; height: 36px; } .fit-install-entry-action { grid-column: 2; } .fit-install-entry-dismiss { grid-column: 2; } }
+
+    /* App polish: preserve the navy / teal palette, reserve room for the quick action. */
+    :root { --fit-safe-top: env(safe-area-inset-top, 0px); --fit-safe-bottom: env(safe-area-inset-bottom, 0px); }
+    .fit-frame { padding-bottom: calc(112px + var(--fit-safe-bottom)); }
+    #app-header { padding-top: calc(14px + var(--fit-safe-top)); }
+    #main-content { min-width: 0; }
+    #bottom-nav { padding-top: 6px; padding-bottom: calc(7px + var(--fit-safe-bottom)); box-shadow: 0 -3px 16px rgba(15,23,42,.05); }
+    #bottom-nav.fit-has-quick-action { padding-right: 60px; }
+    #bottom-nav button { min-width: 0; min-height: 48px; border-radius: 13px; gap: 1px; color: #64748B; }
+    #bottom-nav button[aria-current="page"] { background: #EFF6FF; color: #1D4ED8; }
+    #bottom-nav button span { margin-top: 2px; font-size: 11px; white-space: nowrap; }
+    #bottom-nav button svg { flex-shrink: 0; }
+    #member-fab-wrap { z-index: 41; bottom: calc(8px + var(--fit-safe-bottom)); padding-right: 9px; }
+    #fab-toggle { width: 44px; height: 44px; border-radius: 14px; box-shadow: 0 4px 12px rgba(30,58,138,.28); }
+    #fab-menu { margin-bottom: 12px; }
+    #floating-timer-bar { bottom: calc(72px + var(--fit-safe-bottom)); }
+    #video-upload-status { bottom: calc(80px + var(--fit-safe-bottom)); }
+    #toast { top: calc(64px + var(--fit-safe-top)); }
+    #modal-backdrop:not(.coach-fullscreen) #modal-panel { max-height: 88vh; max-height: 88dvh; }
+    #modal-backdrop:not(.coach-fullscreen) #modal-panel { padding-bottom: calc(24px + var(--fit-safe-bottom)); }
+    #modal-close { min-width: 36px; min-height: 36px; }
+    #app-header button:not(.day-btn) { min-height: 32px; }
+    #app-header .day-btn { min-height: 48px; }
+    button, .tap-scale { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    button:focus-visible, [role="button"]:focus-visible { outline: 2px solid #60A5FA; outline-offset: 2px; }
+    button:disabled { cursor: default; }
+    .fit-home.space-y-3\.5 > :not([hidden]) ~ :not([hidden]) { margin-top: 12px; }
+    .fit-home > :empty { display: none; }
+    .fit-home-hero { padding: 17px; border-radius: 24px; }
+    .fit-home-hero h1 { line-height: 1.22; }
+    .fit-home-coach-note { margin-top: 14px; padding: 12px; }
+    .fit-home-coach-note #go-lesson { color: #BFDBFE; min-height: 32px; }
+    .fit-home-coach-note .fb-react-btn { min-height: 34px; font-size: 12px; }
+    .fit-home #btn-verify, .fit-home #btn-open-ounwan { min-height: 46px; }
+    .fit-coach-quick-action { min-height: 48px; }
+    @keyframes fitScreenEnter { from { opacity: .78; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    .fit-screen-enter { animation: fitScreenEnter 150ms ease-out; }
+    .fit-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+    .fit-loading { display: grid; gap: 12px; }
+    .fit-loading-hero { padding: 18px; background: #fff; border-radius: 24px; display: grid; gap: 12px; }
+    .fit-skel-line { height: 12px; border-radius: 8px; }
+    .fit-skel-short { width: 29%; }
+    .fit-skel-medium { width: 60%; }
+    .fit-skel-heading { height: 24px; width: 73%; }
+    .fit-skel-body { height: 112px; border-radius: 16px; }
+    .fit-skel-actions { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+    .fit-skel-actions > div { height: 46px; border-radius: 14px; }
+    .fit-loading-row { min-height: 68px; background: #fff; padding: 12px; border-radius: 20px; display: flex; align-items: center; gap: 12px; }
+    .fit-skel-icon { width: 40px; height: 40px; border-radius: 12px; flex: 0 0 auto; }
+    .fit-skel-copy, .fit-coach-loading { flex: 1; display: grid; gap: 10px; min-width: 0; }
+    @media (max-width: 350px) {
+      #bottom-nav.fit-has-quick-action { padding-right: 54px; padding-left: 4px; }
+      #bottom-nav button span { font-size: 10px; }
+      #member-fab-wrap { padding-right: 5px; }
+      .fit-home-hero { padding: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tap-scale, .animate-in, .fit-screen-enter, .skeleton { animation: none !important; transition: none !important; }
+      .tap-scale:active { transform: none; }
+    }
   </style>
 </head>
 <body class="min-h-screen bg-[#E2E6EE] text-[#111827]">
 
   <!-- Mobile App Frame -->
-  <div class="mx-auto min-h-screen max-w-[430px] bg-[#F4F6F9] relative flex flex-col pb-32 sm:shadow-[0_12px_40px_rgba(15,23,42,0.12)]">
+  <div class="fit-frame mx-auto min-h-screen max-w-[430px] bg-[#F4F6F9] relative flex flex-col pb-32 sm:shadow-[0_12px_40px_rgba(15,23,42,0.12)]">
     <header id="app-header" class="sticky top-0 z-30 bg-[#F4F6F9]/94 backdrop-blur-xl px-5 pt-4 pb-3"></header>
-    <main id="main-content" class="flex-1 px-4 pt-1 space-y-3.5"><div class="space-y-3.5" aria-hidden="true"><div class="h-60 rounded-[26px] skeleton"></div><div class="grid grid-cols-2 gap-3"><div class="h-32 rounded-[22px] skeleton"></div><div class="h-32 rounded-[22px] skeleton"></div></div><div class="h-40 rounded-[24px] skeleton"></div></div></main>
+    <main id="main-content" aria-busy="true" class="flex-1 px-4 pt-1 space-y-3.5"><div class="fit-loading" role="status"><span class="fit-sr-only">운동 기록을 불러오는 중이에요</span><div class="fit-loading-hero" aria-hidden="true"><div class="skeleton fit-skel-line fit-skel-short"></div><div class="skeleton fit-skel-line fit-skel-heading"></div><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-body"></div><div class="fit-skel-actions"><div class="skeleton"></div><div class="skeleton"></div></div></div><div class="fit-loading-row" aria-hidden="true"><div class="skeleton fit-skel-icon"></div><div class="fit-skel-copy"><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-line fit-skel-short"></div></div></div><div class="fit-loading-row" aria-hidden="true"><div class="skeleton fit-skel-icon"></div><div class="fit-skel-copy"><div class="skeleton fit-skel-line fit-skel-medium"></div><div class="skeleton fit-skel-line fit-skel-short"></div></div></div></div></main>
 
     <!-- Floating Mini Rest Timer Bar (Member Mode) -->
     <div id="floating-timer-bar" style="left:50%;transform:translateX(-50%);" class="hidden fixed bottom-[76px] w-[calc(100%-28px)] max-w-[402px] z-40 rounded-2xl hero-navy text-white px-3.5 py-2.5 shadow-[0_10px_28px_rgba(11,19,43,0.38)] flex items-center justify-between gap-2">
@@ -191,12 +251,12 @@
           <span class="w-2 h-2 rounded-full bg-[#1E3A8A]"></span> 코치에게 메모
         </button>
       </div>
-      <button type="button" id="fab-toggle" class="pointer-events-auto tap-scale w-12 h-12 rounded-full hero-navy text-white shadow-[0_8px_24px_rgba(30,58,138,0.42)] flex items-center justify-center" aria-label="빠른 기록">
+      <button type="button" id="fab-toggle" class="pointer-events-auto tap-scale w-12 h-12 rounded-full hero-navy text-white shadow-[0_8px_24px_rgba(30,58,138,0.42)] flex items-center justify-center" aria-label="빠른 기록" aria-controls="fab-menu" aria-expanded="false">
         <svg id="fab-icon" class="w-6 h-6 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
 
-    <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200/70 px-2 pt-2 pb-3"></nav>
+    <nav aria-label="주 메뉴" id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200/70 px-2 pt-2 pb-3"></nav>
   </div>
 
   <!-- Bottom Sheet Modal -->

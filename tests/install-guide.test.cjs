@@ -104,3 +104,80 @@ test('both device choices are visible in either guide, with explicit contrast an
   assert.match(css,/\.fit-install-platform\[aria-pressed="true"\]\s*\{[^}]*color: #FFFFFF; background: #49463D/);
   assert.match(css,/@media \(max-width: 340px\).*grid-template-columns: 1fr/);
 });
+
+function installAccount(h, requests, db, member='QA') {
+  Object.assign(h.context.state,{memberName:member,session:'fixture-session',selectedDate:'2026-12-20'});
+  h.context.location=new URL('https://fit-connect.sinm54388.workers.dev/');
+  h.context.postRecords=async payload=>{
+    requests.push(payload);
+    const key=payload.member+':'+payload.platform;
+    if(payload.installed===true) db.set(key,true);
+    return {installed:db.get(key)===true};
+  };
+}
+test('iOS standalone launch syncs install to separate Safari storage; other member/platform stays visible',async()=>{
+  const accountDB=new Map(), requests=[];
+  const native=harness('iPhone Safari',{installed:true});
+  installAccount(native,requests,accountDB);
+  await native.eval('syncFitInstallStatus()');
+  assert.equal(native.eval('renderFitInstallBanner()'),'');
+  assert.equal(native.eval('renderFitInstallHelp()'),'');
+  assert.equal(requests[0].installed,true);
+  const browser=harness('iPhone Safari');
+  installAccount(browser,requests,accountDB);
+  assert.equal(browser.eval('renderFitInstallBanner()'),''); // avoid briefly flashing before status loads
+  await browser.eval('syncFitInstallStatus()');
+  assert.equal(browser.eval('renderFitInstallBanner()'),'');
+  assert.match(browser.eval('renderFitInstallHelp()'),/다른 기기에서 앱 설치 방법/);
+  assert.equal(browser.db.size,0); // independent Safari storage
+  for(const [ua,member] of [['iPhone Safari','OTHER'],['Android Chrome','QA']]){
+    const h=harness(ua);installAccount(h,requests,accountDB,member);
+    await h.eval('syncFitInstallStatus()');
+    assert.match(h.eval('renderFitInstallBanner()'),/홈 화면에 앱처럼 추가하기/);
+  }
+});
+test('Galaxy browser installed related apps API detects this PWA and ignores unrelated apps',async()=>{
+  const db=new Map(), requests=[];
+  for(const [id,expected] of [['https://fit-connect.sinm54388.workers.dev/',true],['https://other.example/',false]]){
+    const h=harness('Android Chrome');installAccount(h,requests,db,id);
+    h.context.navigator.getInstalledRelatedApps=async()=>[{platform:'webapp',id}];
+    await h.eval('syncFitInstallStatus()');
+    assert.equal(h.eval('renderFitInstallBanner()')==='',expected);
+    assert.equal(requests.at(-1).installed,expected?true:undefined);
+  }
+});
+test('Galaxy standalone sync works even if browser has no detection API, and errors leave guide accessible',async()=>{
+  const db=new Map(),requests=[];
+  const native=harness('Android Chrome');installAccount(native,requests,db);
+  native.context.window.matchMedia=()=>({matches:true});
+  await native.eval('syncFitInstallStatus()');
+  assert.equal(requests[0].installed,true);
+  const samsung=harness('Android SamsungBrowser');installAccount(samsung,requests,db);
+  await samsung.eval('syncFitInstallStatus()');
+  assert.equal(samsung.eval('renderFitInstallBanner()'),'');
+  assert.match(samsung.eval('renderFitInstallHelp()'),/다른 기기/);
+  const failure=harness('iPhone Safari');installAccount(failure,requests,db);
+  failure.context.postRecords=async()=>{throw Error('offline')};
+  await failure.eval('syncFitInstallStatus()');
+  assert.match(failure.eval('renderFitInstallBanner()'),/홈 화면에 앱처럼 추가하기/);
+});
+test('returning to browser refreshes account flag; stale response cannot affect another member',async()=>{
+  const db=new Map(),requests=[],h=harness('iPhone Safari');installAccount(h,requests,db);
+  await h.eval('syncFitInstallStatus()');
+  assert.match(h.eval('renderFitInstallBanner()'),/홈 화면에 앱처럼 추가하기/);
+  db.set('QA:ios',true);
+  await h.eval('syncFitInstallStatus(true)');
+  assert.equal(h.eval('renderFitInstallBanner()'),'');
+  let complete;
+  h.context.postRecords=()=>new Promise(resolve=>{complete=resolve});
+  const pending=h.eval('syncFitInstallStatus(true)');
+  h.context.state.memberName='OTHER';
+  complete({installed:true});await pending;
+  assert.equal(h.eval('fitInstallPreviouslyLaunched()'),false);
+});
+test('manifest has stable root id and self-related webapp for browser-native detection',()=>{
+  const m=JSON.parse(fs.readFileSync('cloudflare-assets/manifest.webmanifest','utf8'));
+  assert.equal(m.id,'/');assert.equal(m.start_url,'/');assert.equal(m.display,'standalone');
+  assert.deepEqual(m.related_applications,[{platform:'webapp',url:'/manifest.webmanifest',id:'https://fit-connect.sinm54388.workers.dev/'}]);
+  assert.equal(m.prefer_related_applications,false);
+});

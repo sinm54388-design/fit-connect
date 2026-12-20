@@ -5562,7 +5562,7 @@
       if (!fitCanGuideInstall() || !state.session || device.platform === 'desktop') return;
       const scope = fitInstallScope();
       if (!force && fitInstallSync?.scope === scope) return;
-      const current = {scope,pending:true,installed:false};
+      const current = {scope,pending:true,installed:fitInstallPreviouslyLaunched()};
       fitInstallSync = current;
       const active = () => fitInstallSync === current && fitInstallScope() === scope;
       const payload = {action:'appInstallStatus',member:state.memberName,date:state.selectedDate,
@@ -5570,11 +5570,23 @@
       let detected = fitIsInstalled();
       try {
         if (!detected && device.platform === 'android' && !device.webview && typeof navigator.getInstalledRelatedApps === 'function') {
-          const apps = await navigator.getInstalledRelatedApps();
+          // Some mobile browsers never settle this optional API. Do not block
+          // either member status sync or the visible installation shortcut.
+          let timer;
+          let apps;
+          try {
+            apps = await Promise.race([
+              navigator.getInstalledRelatedApps(),
+              new Promise(resolve => { timer = setTimeout(() => resolve([]), 1500); })
+            ]);
+          } finally { clearTimeout(timer); }
           detected = apps.some(a => a.platform === 'webapp' &&
             (a.id === location.origin + '/' || a.id === '/' ||
              a.url === location.origin + '/manifest.webmanifest' || a.url === '/manifest.webmanifest'));
-          if (detected && active()) fitInstallDeviceConfirmed = true;
+          if (detected && active()) {
+            fitInstallDeviceConfirmed = true;
+            refreshFitInstallEntry();
+          }
         }
       } catch {}
       if (!active()) return;
@@ -5603,6 +5615,7 @@
       fitInstalledThisSession = true;
       try { sessionStorage.setItem('fit_install_completed_in_tab_v1', '1'); } catch {}
       dismissFitInstallGuide();
+      refreshFitInstallEntry();
       void syncFitInstallStatus(true);
       document.getElementById('fit-install-native')?.remove();
       document.getElementById('fit-install-status')?.replaceChildren('홈 화면에서 FIT-CONNECT 아이콘을 확인해 주세요.');
@@ -5643,8 +5656,8 @@
       return fitCanViewInstallGuide() && state.mealReadVerified;
     }
     function renderFitInstallBanner() {
-      if (!fitCanViewInstallGuide() || fitIsInstalled() || fitInstallDeviceConfirmed || fitInstallPreviouslyLaunched() || fitInstallIsChecking()) return '';
-      const expanded = fitShowInstallBanner();
+      if (!fitCanViewInstallGuide() || fitIsInstalled() || fitInstallDeviceConfirmed || fitInstallPreviouslyLaunched()) return '';
+      const expanded = !fitInstallIsChecking() && fitShowInstallBanner();
       return `<section id="fit-install-banner" class="fit-install-entry fit-install-surface">
         <img src="/apple-touch-icon.png?v=20261123" alt="" width="40" height="40"/>
         <button type="button" id="fit-install-reopen" class="fit-install-entry-link">
@@ -5657,14 +5670,17 @@
     }
     function renderFitInstallHelp() {
       if (!fitCanViewInstallGuide() || fitIsInstalled() || !(fitInstallDeviceConfirmed || fitInstallPreviouslyLaunched())) return '';
-      return '<button type="button" id="fit-install-help" class="w-full min-h-[44px] text-[12px] font-semibold text-[#64748B] text-center">다른 기기에서 앱 설치 방법</button>';
+      return '<button type="button" id="fit-install-help" class="w-full min-h-[44px] text-[12px] font-semibold text-[#64748B] text-center">앱 설치 방법 · 다른 기기에서 설치하기 ›</button>';
     }
     function bindFitInstallControls() {
       const help = document.getElementById('fit-install-help');
       if (help) help.onclick = () => openFitInstallGuide();
-      document.getElementById('fit-install-open')?.addEventListener('click', () => openFitInstallGuide());
-      document.getElementById('fit-install-reopen')?.addEventListener('click', () => openFitInstallGuide());
-      document.getElementById('fit-install-dismiss')?.addEventListener('click', dismissFitInstallGuide);
+      const open = document.getElementById('fit-install-open');
+      const reopen = document.getElementById('fit-install-reopen');
+      const dismiss = document.getElementById('fit-install-dismiss');
+      if (open) open.onclick = () => openFitInstallGuide();
+      if (reopen) reopen.onclick = () => openFitInstallGuide();
+      if (dismiss) dismiss.onclick = dismissFitInstallGuide;
     }
     function fitInstallSteps(platform, webview) {
       const ios = platform === 'ios';
@@ -5832,6 +5848,7 @@
           <div class="space-y-3.5 animate-in">
             ${showUpcomingPt ? ptScheduleCard : ''}
             <div id="fit-install-slot" class="empty:hidden">${renderFitInstallBanner()}</div>
+            <div id="fit-install-help-slot" class="empty:hidden">${renderFitInstallHelp()}</div>
             ${prioritizeHomework ? missionCard : (showFullPtDiary ? ptDiaryCard : '')}
             ${!showUpcomingPt && nextPt ? `<div class="bg-white rounded-[22px] p-3.5 flex items-center justify-between gap-2 shadow-sm"><span class="text-[12px] font-bold text-[#475569]">다음 PT 수업</span><span class="text-[14px] font-extrabold text-[#111827]">${escapeHtml(formatPtDate(nextPt.date))}${nextPt.time ? ' · '+escapeHtml(nextPt.time) : ''}</span></div>` : ''}
             ${hasUnreadFeedback() ? `<button type="button" id="home-unread-feedback" class="tap-scale w-full rounded-[22px] p-3.5 bg-[#EFF6FF] border border-[#DBEAFE] text-left flex items-center justify-between gap-2"><span class="text-[14px] font-extrabold text-[#1D4ED8]">새 코치 피드백이 있어요</span><span class="text-[12px] font-bold text-[#1D4ED8]">확인하기 ›</span></button>` : ''}
@@ -5910,7 +5927,6 @@
               </div>
               <div id="home-magazine-list" class="space-y-2">${renderHomeMagazine()}</div>
             </section>
-            <div id="fit-install-help-slot" class="empty:hidden">${renderFitInstallHelp()}</div>
 
 
 

@@ -5538,6 +5538,7 @@
 
     // Install guidance is device-local and never stores credentials outside the existing member login.
     let fitInstallPrompt = null;
+    let fitInstallPromptBusy = false;
     let fitInstallDismissed = false;
     let fitInstalledThisSession = false;
     let fitInstallSync = null;
@@ -5664,7 +5665,7 @@
           <strong>${expanded ? '홈 화면에 앱처럼 추가하기' : '앱 설치 방법'}</strong>
           <span>아이폰 · 아이패드 · 갤럭시 모두 가능</span>
         </button>
-        <button type="button" id="fit-install-open" class="fit-install-entry-action" aria-label="앱 설치 방법 보기">방법 보기 ›</button>
+        <button type="button" id="fit-install-open" class="fit-install-entry-action" aria-label="앱 바로 설치하기">앱 바로 설치하기 ›</button>
         ${expanded ? '<button type="button" id="fit-install-dismiss" aria-label="설치 안내 간단히 보기" class="fit-install-entry-dismiss">나중에</button>' : ''}
       </section>`;
     }
@@ -5678,18 +5679,41 @@
       const open = document.getElementById('fit-install-open');
       const reopen = document.getElementById('fit-install-reopen');
       const dismiss = document.getElementById('fit-install-dismiss');
-      if (open) open.onclick = () => openFitInstallGuide();
-      if (reopen) reopen.onclick = () => openFitInstallGuide();
+      if (open) open.onclick = () => requestFitInstall();
+      if (reopen) reopen.onclick = () => requestFitInstall();
       if (dismiss) dismiss.onclick = dismissFitInstallGuide;
+    }
+    async function requestFitInstall() {
+      if (!fitCanViewInstallGuide() || fitIsInstalled() || fitInstallPromptBusy) return;
+      const device = fitInstallDevice();
+      const prompt = device.platform === 'android' && !device.webview ? fitInstallPrompt : null;
+      if (!prompt) { openFitInstallGuide(); return; }
+      // Must call prompt directly in this user click, before any asynchronous work.
+      // A captured browser prompt can be used only once.
+      fitInstallPrompt = null;
+      fitInstallPromptBusy = true;
+      try {
+        await prompt.prompt();
+        const choice = await prompt.userChoice;
+        if (choice?.outcome === 'accepted' || fitIsInstalled()) {
+          // The appinstalled event, not the user's choice alone, confirms installation.
+          if (typeof showToast === 'function') showToast('홈 화면의 FIT-CONNECT 아이콘을 확인해 주세요.');
+          return;
+        }
+        openFitInstallGuide('android');
+      } catch {
+        if (!fitIsInstalled()) openFitInstallGuide('android');
+      } finally {
+        fitInstallPromptBusy = false;
+      }
     }
     function fitInstallSteps(platform, webview) {
       const ios = platform === 'ios';
       return [
         ...(webview ? [['↗','Safari 또는 Chrome에서 열기', '카카오톡 등에서 오른쪽 위 또는 아래의 ⋯ 메뉴를 눌러 외부 브라우저로 열어 주세요. 메뉴가 없으면 아래 링크 복사 버튼을 이용하세요.']] : []),
-        [ios ? '↑' : '⋮', ios ? 'Safari에서 공유 버튼 누르기' : 'Chrome에서 오른쪽 위 ⋮ 누르기', ios ? '화면 아래의 공유(네모 위 화살표) 버튼 또는 페이지 메뉴 → 공유를 눌러 주세요.' : '삼성 인터넷 대신 Chrome에서 열면 안내와 같은 메뉴를 찾기 쉬워요.'],
+        [ios ? '↑' : '⋮', ios ? 'Safari에서 공유 버튼 누르기' : 'Chrome에서 오른쪽 위 ⋮ 누르기', ios ? '네모 위 화살표 버튼 또는 페이지 메뉴 → 공유를 눌러 주세요.' : 'Chrome에서 ⋮ 메뉴를 눌러 주세요.'],
         ['＋','홈 화면에 추가',ios ? '공유 목록을 아래로 내려 “홈 화면에 추가”를 선택하세요.' : '“홈 화면에 추가” 또는 “설치 및 바로가기 만들기”를 선택하세요.'],
-        ['✓',ios ? '추가 누르기' : '설치 또는 추가 누르기',ios ? '“웹 앱으로 열기”가 보이면 켜고 오른쪽 위 추가를 누르세요.' : '앱 이름 FIT-CONNECT를 확인하고 설치 또는 추가를 누르세요.'],
-        ['⌂','홈 화면에서 FIT-CONNECT 열기','이제 휴대폰 홈 화면의 아이콘을 눌러 운동일지를 열 수 있어요.']
+        ['✓',ios ? '추가 누르기' : '설치 또는 추가 누르기',ios ? '“웹 앱으로 열기”가 보이면 켜고 추가를 누르세요. 홈 화면의 FIT-CONNECT 아이콘을 열면 돼요.' : 'FIT-CONNECT 설치를 확인하고 홈 화면의 아이콘을 열면 돼요.']
       ];
     }
     function openFitInstallGuide(selected) {
@@ -5707,7 +5731,7 @@
           <button type="button" data-fit-install-platform="ios" aria-pressed="${platform==='ios'}" class="fit-install-platform"><strong>아이폰 · 아이패드</strong><span>Safari 설치 방법</span></button>
           <button type="button" data-fit-install-platform="android" aria-pressed="${platform==='android'}" class="fit-install-platform"><strong>갤럭시 · 안드로이드</strong><span>Chrome 설치 방법</span></button>
         </div>
-        ${platform==='android' && fitInstallPrompt && !device.webview ? '<button id="fit-install-native" type="button" class="fit-install-primary">바로 앱 설치하기</button>' : ''}
+        ${platform==='android' && device.platform==='android' && fitInstallPrompt && !device.webview ? '<button id="fit-install-native" type="button" class="fit-install-primary">바로 앱 설치하기</button>' : ''}
         <ol class="space-y-2">${steps.map(([icon,title,desc],i)=>`<li class="flex gap-3 rounded-2xl border border-[#E5DED1] p-3">
           <div aria-hidden="true" class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-[#F3F1EC] text-[#49463D] text-[23px] font-bold">${icon}</div>
           <div class="min-w-0"><p class="text-[14px] font-extrabold text-[#302C26]">${i+1}. ${title}</p><p class="text-[13px] text-[#625C52] leading-relaxed mt-1">${desc}</p></div></li>`).join('')}</ol>
@@ -5723,18 +5747,7 @@
         const ok = await copyTextSafe(memberLinkUrl(location.origin + '/', state.memberName, state.token));
         if (status.isConnected) status.textContent = ok ? '복사했어요. Safari 또는 Chrome 주소창, 또는 앱의 연결 화면에 붙여넣으세요.' : '복사하지 못했어요. 코치가 보내준 기존 전용 링크를 복사해 주세요.';
       });
-      document.getElementById('fit-install-native')?.addEventListener('click', async event => {
-        const prompt = fitInstallPrompt;
-        if (!prompt) return;
-        fitInstallPrompt = null;
-        event.currentTarget.disabled = true;
-        try {
-          await prompt.prompt();
-          const choice = await prompt.userChoice;
-          if (choice?.outcome === 'accepted') { dismissFitInstallGuide(); if(status.isConnected)status.textContent='설치를 선택했어요. 홈 화면의 아이콘을 확인해 주세요.'; }
-          else if(status.isConnected) status.textContent='언제든 위 안내대로 설치할 수 있어요.';
-        } catch { if(status.isConnected)status.textContent='위 안내대로 홈 화면에 추가해 주세요.'; }
-      });
+      document.getElementById('fit-install-native')?.addEventListener('click', () => requestFitInstall());
       document.getElementById('fit-install-done')?.addEventListener('click', () => { dismissFitInstallGuide(); closeModal(); });
     }
     function parseFitInstallMemberLink(raw, origin) {

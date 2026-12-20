@@ -214,3 +214,68 @@ test('native related apps timeout does not prevent checking the member server',a
   assert.equal(requests.length,1);
   assert.match(h.eval('renderFitInstallBanner()'),/홈 화면에 앱처럼 추가하기/);
 });
+
+test('top install button invokes Android native install prompt directly once, not a guide first',async()=>{
+  const h=harness('Android Chrome');
+  let clicks=0, prevent=0, guide=0;
+  let resolveChoice;
+  h.context.openFitInstallGuide=()=>{guide++;};
+  h.events.beforeinstallprompt({
+    preventDefault(){prevent++;},
+    prompt(){clicks++; return Promise.resolve();},
+    userChoice:new Promise(r=>{resolveChoice=r;})
+  });
+  let primary;
+  h.nodes.set('fit-install-open',{set onclick(fn){primary=fn;}});
+  h.eval('bindFitInstallControls()');
+  assert.match(h.eval('renderFitInstallBanner()'),/앱 바로 설치하기/);
+  const pending=primary();
+  assert.equal(clicks,1); // immediate in the click before any await
+  assert.equal(guide,0);
+  await primary();
+  assert.equal(clicks,1);
+  resolveChoice({outcome:'accepted'});await pending;
+  assert.equal(prevent,1);
+  assert.equal(guide,0);
+  assert.equal(h.eval('fitIsInstalled()'),false); // accepting is not an installed signal
+  h.events.appinstalled();
+  assert.equal(h.eval('renderFitInstallBanner()'),'');
+});
+test('iPhone, Android without native prompt, and in-app browsers open short manual guidance',async()=>{
+  for(const ua of ['iPhone Safari','Android Chrome','Android KAKAOTALK']){
+    const h=harness(ua);let guide=0;
+    h.context.openFitInstallGuide=()=>{guide++;};
+    await h.eval('requestFitInstall()');
+    assert.equal(guide,1);
+    assert.equal(h.eval("fitInstallSteps('ios',false).length"),3);
+  }
+});
+test('Android native prompt dismissal or failure falls back to manual guide and is not marked installed',async()=>{
+  for(const failure of [true,false]){
+    const h=harness('Android Chrome');let guide=0;
+    h.context.openFitInstallGuide=()=>{guide++;};
+    h.events.beforeinstallprompt({preventDefault(){},prompt(){if(failure)throw Error('unavailable');return Promise.resolve();},userChoice:Promise.resolve({outcome:'dismissed'})});
+    await h.eval('requestFitInstall()');
+    assert.equal(guide,1);
+    assert.equal(h.eval('fitIsInstalled()'),false);
+    assert.equal(h.eval('fitInstallPrompt'),null);
+  }
+});
+test('already installed app and coach mode do not trigger installation',async()=>{
+  for(const opts of [{mode:'coach'},{installed:true}]){
+    const h=harness('Android Chrome',opts);let called=0;
+    h.context.openFitInstallGuide=()=>{called++;};
+    h.events.beforeinstallprompt({preventDefault(){},prompt(){called++;}});
+    await h.eval('requestFitInstall()');assert.equal(called,0);
+  }
+});
+test('manifest includes real 192 and 512 pixel PNG for installable Android app',()=>{
+  const m=JSON.parse(fs.readFileSync('cloudflare-assets/manifest.webmanifest','utf8'));
+  for(const size of [192,512]){
+    const icon=m.icons.find(i=>i.sizes===size+'x'+size && i.type==='image/png');
+    assert.ok(icon);
+    const bytes=fs.readFileSync('cloudflare-assets'+icon.src);
+    assert.equal(bytes.readUInt32BE(16),size);
+    assert.equal(bytes.readUInt32BE(20),size);
+  }
+});

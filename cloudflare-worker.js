@@ -1424,7 +1424,7 @@ async function handleRecords(request,env) {
           const first=new Date(date+'T00:00:00+09:00').toISOString();
           const next=new Date(shiftDay(date,1)+'T00:00:00+09:00').toISOString();
           const records=await supaGet(table+'?select=id,name,question,created_at&'+scope+
-            '&state=eq.ready&mime=like.video.*&created_at=gte.'+encodeURIComponent(first)+
+            '&state=eq.ready&mime=like.video%2F*&created_at=gte.'+encodeURIComponent(first)+
             '&created_at=lt.'+encodeURIComponent(next)+'&order=created_at.desc,id.desc&limit='+(pageSize+1)+
             '&offset='+(page*pageSize),'coach_daily_videos');
           return json({status:'success',videos:records.slice(0,pageSize).map(format),hasNext:records.length>pageSize});

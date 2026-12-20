@@ -1316,9 +1316,19 @@ test('coach video management fetches ten videos from the selected day in Korea t
       if (parsed.pathname === '/rest/v1/fit_members') return Response.json([{ id: 'test-member' }]);
       assert.equal(parsed.pathname, '/rest/v1/fit_direct_videos');
       calls.push(parsed.searchParams);
-      return Response.json(Array.from({ length: parsed.searchParams.has('offset') ? 11 : 2 }, (_, i) => ({
-        id: 'video-' + i, name: 'Video ' + i, mime: 'video/mp4'
-      })));
+      // Model PostgREST MIME filtering against real stored values, rather than
+      // returning fixtures regardless of the query. A dot after `video` is not
+      // the MIME separator, and silently produced an empty list in production.
+      const rows = Array.from({ length: parsed.searchParams.has('offset') ? 11 : 2 }, (_, i) => ({
+        id: 'video-' + i, name: 'Video ' + i,
+        mime: ['video/mp4', 'video/quicktime', 'video/webm'][i % 3]
+      }));
+      const filter = parsed.searchParams.get('mime');
+      if (!filter) return Response.json(rows);
+      rows.push({ id: 'photo', name: 'Photo', mime: 'image/jpeg' });
+      assert.ok(filter.startsWith('like.'));
+      const prefix = filter.slice(5, -1);
+      return Response.json(rows.filter(row => row.mime.startsWith(prefix)));
     }
   });
   const mod = new vm.SourceTextModule(workerSource, { context });
@@ -1335,6 +1345,9 @@ test('coach video management fetches ten videos from the selected day in Korea t
   assert.equal(first.hasNext, true);
   assert.deepEqual(calls[0].getAll('created_at'), ['gte.2026-11-18T15:00:00.000Z', 'lt.2026-11-19T15:00:00.000Z']);
   assert.equal(calls[0].get('member_id'), 'eq.test-member');
+  assert.equal(calls[0].get('mime'), 'like.video/*');
+  assert.equal(calls[0].get('state'), 'eq.ready');
+  assert.ok(first.videos.every(row => row.name.startsWith('Video ')));
   assert.equal(calls[0].get('limit'), '11');
   await list({ page: 5 });
   assert.equal(calls[1].get('offset'), '50');

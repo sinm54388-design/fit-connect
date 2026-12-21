@@ -854,6 +854,26 @@ function buildMemberInsights(rows,date) {
       previous:monthlyStat(monthly.previous),inbodyChange:null},
     progress:exercises,exerciseLibrary:[...exerciseLibrary.values()],ptVideoGuides:Object.fromEntries(ptVideoGuides),workoutDays:[...monthly.current.days].filter(day=>day<=date).sort()};
 }
+function directVideoId(value) {
+  const match=String(value||'').trim().match(/^direct:([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i);
+  return match?match[1].toLowerCase():'';
+}
+function filterReadyPtVideoGuides(insights,rows) {
+  const ready=new Set((Array.isArray(rows)?rows:[]).filter(row=>
+    row&&row.state==='ready'&&String(row.storage_path||'').trim()&&Number(row.size_bytes)>0
+  ).map(row=>String(row.id||'').toLowerCase()));
+  const filtered={};
+  for(const [name,guides] of Object.entries(insights?.ptVideoGuides||{})) {
+    filtered[name]=(Array.isArray(guides)?guides:[]).filter(guide=>{
+      const raw=String(guide?.videoId||'').trim();
+      if(!raw.startsWith('direct:'))return !!(raw||String(guide?.videoUrl||'').trim());
+      const id=directVideoId(raw);
+      return !!id&&ready.has(id);
+    });
+  }
+  insights.ptVideoGuides=filtered;
+  return insights;
+}
 // Bounded, faithful reference for past routine prescriptions. Missing values stay missing.
 function routineReference(r,date) {
   const number=(value,min,max,integer=false)=>{
@@ -1697,6 +1717,14 @@ async function handleRecords(request,env,ctx) {
         supaGet('/rest/v1/fit_daily_records?select=record_date,pt_time:data->>ptTime&member_id=eq.'+encodeURIComponent(memberId)+'&record_date=gt.'+date+'&data->>ptScheduled=eq.true&order=record_date.asc&limit=1','next_pt').catch(()=>null)
       ]);
       const insights=buildMemberInsights(pastRows,date);
+      const directIds=[...new Set(Object.values(insights.ptVideoGuides||{}).flatMap(guides=>
+        (Array.isArray(guides)?guides:[]).map(guide=>directVideoId(guide?.videoId)).filter(Boolean)
+      ))];
+      if(directIds.length) {
+        const readyRows=await supaGet('/rest/v1/fit_direct_videos?select=id,storage_path,size_bytes,state&member_id=eq.'+
+          encodeURIComponent(memberId)+'&state=eq.ready&id=in.('+directIds.join(',')+')&limit='+directIds.length,'direct_video_guides').catch(()=>[]);
+        filterReadyPtVideoGuides(insights,readyRows);
+      } else filterReadyPtVideoGuides(insights,[]);
       if(Array.isArray(upcoming)) insights.nextPt=upcoming[0]?{date:upcoming[0].record_date,time:String(upcoming[0].pt_time||'').trim()}:null;
       insights.scheduleAsOf=date;
       return json(insights,200,{
@@ -1865,7 +1893,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', '75218165bf85222a'],
+  ['/fit-app.js', '84ae90f8a47aaf02'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

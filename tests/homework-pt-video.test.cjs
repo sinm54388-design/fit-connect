@@ -41,6 +41,23 @@ assert.ok(app.includes('지난 PT 수업 영상 보기'));
 assert.ok(app.includes('id="fg-pt-guide"'));
 console.log('PASS: prior PT only, newest order, dedup, exact name, date guard, own member input, bounded history, URL-only legacy reference, card and chooser wiring');
 
+const directInsights={ptVideoGuides:{squat:[
+ {date:'2026-12-18',videoId:'direct:11111111-1111-4111-8111-111111111111'},
+ {date:'2026-12-17',videoId:'direct:22222222-2222-4222-8222-222222222222'},
+ {date:'2026-12-16',videoId:'direct:33333333-3333-4333-8333-333333333333'},
+ {date:'2026-12-15',videoId:'legacy-file-id'},
+ {date:'2026-12-14',videoUrl:'https://example.test/legacy'}
+]}};
+context.filterReadyPtVideoGuides(directInsights,[
+ {id:'11111111-1111-4111-8111-111111111111',state:'ready',storage_path:'members/test/one.mp4',size_bytes:10},
+ {id:'22222222-2222-4222-8222-222222222222',state:'pending',storage_path:'members/test/two.mp4',size_bytes:10},
+ {id:'33333333-3333-4333-8333-333333333333',state:'ready',storage_path:'',size_bytes:0}
+]);
+assert.deepEqual(directInsights.ptVideoGuides.squat.map(g=>g.videoId||g.videoUrl),[
+ 'direct:11111111-1111-4111-8111-111111111111','legacy-file-id','https://example.test/legacy'
+]);
+console.log('PASS: homework PT guides exclude missing, pending and unusable direct videos while preserving legacy references');
+
 const aliasRows=[
  row('2026-12-10',[r('스쿼트','s1'),r('프론트 스쿼트','front')]),
  row('2026-12-11',[r('바벨 백스쿼트','s2'),r('스미스 머신 스쿼트','smith')]),

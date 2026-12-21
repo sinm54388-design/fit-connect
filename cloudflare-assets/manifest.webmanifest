@@ -5,8 +5,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F4F6F9",
-  "theme_color": "#0B132B",
+  "background_color": "#EAF5FF",
+  "theme_color": "#0B4E93",
   "icons": [
     {
       "src": "/fit-icon-192.png",
@@ -19,12 +19,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "/fit-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
     }
   ],
   "id": "/",

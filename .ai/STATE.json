@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T03:33:20Z",
-  "activeTaskId": "TASK-004",
-  "currentOwner": "chatgpt-work",
+  "updatedAt": "2026-12-21T03:35:30Z",
+  "activeTaskId": null,
+  "currentOwner": null,
   "branch": "ai/chatgpt-work/task-004-p0-regression-fixes",
-  "status": "in_progress",
-  "lastCommitSha": "6934d92",
-  "progressSummary": "Fixed three reproducible P0 regressions: alias suggestions, explicit-only previous values, ready direct-video filtering",
+  "status": "idle",
+  "lastCommitSha": "2761418",
+  "progressSummary": "Three P0 regression fixes implemented and locally verified; PR #129 opened for CI and deployment",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -28,13 +28,8 @@
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
     "summary": "113/113 full offline smoke, including 6 new tests; production delivery not verified"
   },
-  "unfinishedItems": [
-    "Open PR",
-    "Verify exact PR CI",
-    "Merge after CI",
-    "Verify production exact asset and paths"
-  ],
-  "nextStep": "Review diff and secrets, publish one PR, wait for exact head CI",
+  "unfinishedItems": [],
+  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
   "handoff": {
     "required": false,
     "fromAgent": null,

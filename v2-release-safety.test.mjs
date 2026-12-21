@@ -1360,7 +1360,7 @@ test('coach video management fetches ten videos from the selected day in Korea t
 
 test('quick registration uploads video and releases its lock on failure', async () => {
   const start = source.indexOf('async upload(file, member, exercise, upload) {');
-  const end = source.indexOf('onSaved(date)', start);
+  const end = source.indexOf('onSaved(date,lesson)', start);
   assert.ok(start >= 0 && end > start);
   let attempts = 0;
   const { upload, isBusy } = vm.runInNewContext(`

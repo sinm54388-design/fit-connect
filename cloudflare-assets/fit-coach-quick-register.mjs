@@ -1114,7 +1114,7 @@ export function openCoachQuickRegistration(api) {
       if(session.revoked)return;
       session.pending=null;
       session.lastResult=job.lesson.member+' · '+job.lesson.date+' · 등록 완료 · 영상 '+job.entries.length+'개 연결';
-      await persist();api.onSaved(job.lesson.date);
+      await persist();api.onSaved(job.lesson.date,job.lesson);
     }catch(error){
       const delay=quickRetryDelay(error,job.retryAttempts||0);
       job.status=(error?.status===403?'코치 로그인 확인 필요':(error.message||'전송 실패'))+' · 이어서 등록해 주세요.';
@@ -1184,7 +1184,7 @@ export function openCoachQuickRegistration(api) {
       updateTarget();
       label.replaceChildren();
       showAttachment(entries.length ? '영상 ' + entries.length + '개 등록 완료' : '');
-      api.onSaved(lesson.date);
+      api.onSaved(lesson.date,lesson);
       void refreshExerciseSuggestions();
     } catch (error) { announceError(error); }
     finally {

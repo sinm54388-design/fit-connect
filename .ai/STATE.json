@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T06:55:51Z",
-  "activeTaskId": null,
-  "currentOwner": null,
-  "branch": "ai/chatgpt-work/task-006-numeric-exercise",
-  "status": "idle",
+  "updatedAt": "2026-12-21T07:08:06Z",
+  "activeTaskId": "TASK-007",
+  "currentOwner": "chatgpt-work",
+  "branch": "ai/chatgpt-work/task-007-push-provision",
+  "status": "handoff_ready",
   "lastCommitSha": "unknown",
-  "progressSummary": "Numeric exercise parser fixed and smoke verified; PR and deployment pending",
+  "progressSummary": "Prepared approved one-time push provisioning; generated key stays in protected runner temp file; no key rotation, validates existing secret names and cleans temp file",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -23,20 +23,26 @@
     "tests/homework-pt-video.test.cjs",
     "coach-automation.test.mjs",
     "tests/kakao-journal-share.test.mjs",
-    "v2-release-safety.test.mjs"
+    "v2-release-safety.test.mjs",
+    ".github/workflows/deploy-production.yml",
+    "scripts/deploy-with-push.mjs",
+    "tests/push-provision.test.mjs"
   ],
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "121 smoke passed; collaboration run after releasing lock"
+    "summary": "125 smoke tests including 4 key provisioning tests"
   },
-  "unfinishedItems": [],
-  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
+  "unfinishedItems": [
+    "Approved workflow execution",
+    "physical iPhone/Galaxy delivery"
+  ],
+  "nextStep": "Run approved central deploy with initialize_push when production credentials and FIT_PUSH_CONTACT configured; no real device access yet",
   "handoff": {
-    "required": false,
-    "fromAgent": null,
+    "required": true,
+    "fromAgent": "chatgpt-work",
     "toAgent": null,
-    "reason": null,
-    "requestedAt": null
+    "reason": "blocked",
+    "requestedAt": "2026-12-21T07:08:06Z"
   }
 }

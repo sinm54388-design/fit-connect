@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T06:55:51Z",
+  "updatedAt": "2026-12-21T07:08:06Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -218,6 +218,51 @@
           "event": "completed",
           "agent": "chatgpt-work",
           "summary": "Numeric exercise parser fixed and smoke verified; PR and deployment pending"
+        }
+      ]
+    },
+    {
+      "id": "TASK-007",
+      "title": "Approved one-time push key provisioning",
+      "status": "handoff_ready",
+      "priority": "medium",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-007-push-provision",
+      "scopePaths": [
+        ".github/workflows/deploy-production.yml",
+        "scripts/deploy-with-push.mjs",
+        "tests/push-provision.test.mjs",
+        "scripts/smoke-check.cjs",
+        "docs/PUSH_SETUP.md",
+        ".ai/STATE.json",
+        ".ai/BACKLOG.json",
+        ".ai/LOCKS.json",
+        ".ai/HANDOFF_LOG.md"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [
+        "Approved workflow execution",
+        "physical iPhone/Galaxy delivery"
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T07:07:07Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-007-push-provision"
+        },
+        {
+          "at": "2026-12-21T07:08:05Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Prepared approved one-time push provisioning; generated key stays in protected runner temp file; no key rotation, validates existing secret names and cleans temp file"
+        },
+        {
+          "at": "2026-12-21T07:08:06Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
         }
       ]
     }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T06:41:13Z",
+  "updatedAt": "2026-12-21T06:55:51Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -176,6 +176,48 @@
           "event": "completed",
           "agent": "chatgpt-work",
           "summary": "Code and offline smoke verified; PR CI, approved deployment and physical Kakao share verification pending"
+        }
+      ]
+    },
+    {
+      "id": "TASK-006",
+      "title": "Numeric exercise names in quick registration",
+      "status": "done",
+      "priority": "medium",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-006-numeric-exercise",
+      "scopePaths": [
+        "cloudflare-assets/fit-coach-quick-register.mjs",
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs",
+        ".ai/STATE.json",
+        ".ai/LOCKS.json",
+        ".ai/BACKLOG.json",
+        ".ai/HANDOFF_LOG.md"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [],
+      "history": [
+        {
+          "at": "2026-12-21T06:54:07Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-006-numeric-exercise"
+        },
+        {
+          "at": "2026-12-21T06:55:40Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Reproduced and fixed numeric exercise names in date/stat parsing; cache version bumped; 121 smoke tests passed"
+        },
+        {
+          "at": "2026-12-21T06:55:51Z",
+          "event": "completed",
+          "agent": "chatgpt-work",
+          "summary": "Numeric exercise parser fixed and smoke verified; PR and deployment pending"
         }
       ]
     }

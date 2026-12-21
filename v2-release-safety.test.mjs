@@ -1413,6 +1413,25 @@ test('quick registration accepts informal Korean set notation safely', async () 
 });
 
 
+test('quick registration preserves numeric exercise names, calendar dates and multiple set groups', async () => {
+  const {parseWorkout}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const parse=text=>parseWorkout('테스트회원 '+text,new Date('2026-12-21T03:00:00Z'),['테스트회원']);
+  for(const name of ['90/90 호흡','벽 90/90 호흡','360 호흡','벤치 45 도 프레스','스쿼트 2 단계','1.5 레프 스쿼트','레그프레스 45도','3D 로우','벽 360 호흡']){
+    const parsed=parse(name+' 20kg 10회 3세트 / 30kg 8회 1세트, 영상은 '+name);
+    assert.equal(parsed.date,'2026-12-21');
+    assert.equal(parsed.exercises[0].name,name);
+    assert.equal(parsed.videoExercise,name);
+    assert.deepEqual(parsed.exercises[0].sets,[...Array.from({length:3},()=>({weight_kg:20,reps:10})),{weight_kg:30,reps:8}]);
+  }
+  assert.equal(parse('11/18 90/90 호흡 12회 3세트').date,'2026-11-18');
+  assert.equal(parse('90/90 호흡 12회 3세트').exercises[0].sets[0].weightMissing,true);
+  assert.equal(parse('스쿼트20kg 10회 3세트').exercises[0].name,'스쿼트');
+  assert.equal(parse('스쿼트 20 10 3').exercises[0].sets.length,3);
+  assert.throws(()=>parse('스쿼트 20 10 3 4'));
+  assert.throws(()=>parse('스쿼트 -20kg 10회 3세트'));
+  assert.throws(()=>parse('2026-02-30 스쿼트 20 10 3'),/날짜/);
+});
+
 test('video upload reuses preparation started before save and reports transfer size', async () => {
   const start = source.indexOf('async function uploadDirectVideoFile(');
   const end = source.indexOf('function applyCachedMemberData', start);

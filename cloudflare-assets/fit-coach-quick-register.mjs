@@ -24,7 +24,20 @@ function memberAtStart(text, names) {
 }
 
 const statToken = /맨몸|체중|(?:\d+(?:[.,]\d+)?)\s*(?:킬로그램|킬로|키로|kg|세트|셋트|셋|sets?|번|회|reps?)?/giu;
-const statStart = /(?:맨몸|체중)(?=\s|\d)|\d+(?:[.,]\d+)?(?=\s*(?:kg|킬로|키로|회|번|reps?|세트|셋|sets?))|(?<=\s)\d+(?:[.,]\d+)?(?=\s|[×xX*\/]|$)/iu;
+const statStart = /(?:맨몸|체중)(?=\s|\d)|\d+(?:[.,]\d+)?(?=\s*(?:kg|킬로|키로|회|번|reps?|세트|셋|sets?))|(?<=\s)\d+(?:[.,]\d+)?(?![\d.,])(?=\s*(?:\d|[×xX*\/]|$))/giu;
+
+// A slash-separated angle in a movement name (90/90 호흡) is neither
+// a date nor a set separator. Bare numbers before name words (45 도,
+// 2 단계, 360 호흡) are not the beginning of the prescription.
+function findStatStart(clause) {
+  for (const match of clause.matchAll(statStart)) {
+    const at = match.index;
+    if (at === 0) continue;
+    if (/^\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)+\s+(?=[가-힣A-Za-z])/u.test(clause.slice(at))) continue;
+    return at;
+  }
+  return -1;
+}
 
 function parseSets(entry, name) {
   const fields = {};
@@ -74,7 +87,10 @@ export function parseWorkout(text, now = new Date(), names = [], defaultDate = '
   const head = memberAtStart(body, names);
   if (!head?.name || head.name.length > 50) throw new Error('회원 이름을 입력해 주세요.');
   body = body.slice(head.prefix.length).replace(/^\s*(?:회원(?:님)?|님)(?=\s|[,:：]|$)/u, '').replace(/^[\s,:：]+/, '');
-  const trailing = body.match(dateAtStart);
+  const possibleDate = body.match(dateAtStart);
+  const slashParts = possibleDate?.[1].match(/^(\d{1,2})\/(\d{1,2})$/);
+  // Values outside even the day range cannot be calendar shorthand.
+  const trailing = slashParts && slashParts.slice(1).some(n => Number(n)>31) ? null : possibleDate;
   const rawDate = (leading || trailing)?.[1];
   if (trailing) body = body.slice(trailing[0].length).replace(/^[\s.,:：]+/, '');
   body = body.replace(/^(?:PT\s*)?수업(?:\s*[.,:：]\s*|\s+|$)/iu, '').trim();
@@ -100,7 +116,7 @@ export function parseWorkout(text, now = new Date(), names = [], defaultDate = '
       continue;
     }
     if (/^(?:올려|등록해|저장해)\s*(?:줘|주세요)?[.!]?$/u.test(clause)) continue;
-    const first = clause.search(statStart);
+    const first = findStatStart(clause);
     if (first < 1) throw new Error('‘' + clause.slice(0, 32) + '’에서 운동 이름과 수치를 찾지 못했어요.');
     const name = clause.slice(0, first).trim();
     if (!name || name.length > 100 || /[-+−]$/.test(name)) {

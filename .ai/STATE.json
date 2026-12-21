@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T03:35:30Z",
-  "activeTaskId": null,
-  "currentOwner": null,
-  "branch": "ai/chatgpt-work/task-004-p0-regression-fixes",
-  "status": "idle",
-  "lastCommitSha": "2761418",
-  "progressSummary": "Three P0 regression fixes implemented and locally verified; PR #129 opened for CI and deployment",
+  "updatedAt": "2026-12-21T06:37:41Z",
+  "activeTaskId": "TASK-005",
+  "currentOwner": "chatgpt-work",
+  "branch": "ai/chatgpt-work/task-005-kakao-journal-share",
+  "status": "in_progress",
+  "lastCommitSha": "unknown",
+  "progressSummary": "Claimed TASK-005 (Coach journal Kakao sharing with local dedup)",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -29,7 +29,7 @@
     "summary": "113/113 full offline smoke, including 6 new tests; production delivery not verified"
   },
   "unfinishedItems": [],
-  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
+  "nextStep": "Implement TASK-005 on branch ai/chatgpt-work/task-005-kakao-journal-share and run checkpoint.",
   "handoff": {
     "required": false,
     "fromAgent": null,

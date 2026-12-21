@@ -5953,7 +5953,8 @@
       });
     }
 
-    // Opt-in only; fetch public configuration before the tap to preserve the browser's user gesture.
+    // Journal and feedback notifications are enabled by default once the member grants the browser permission.
+    // Browsers require that first permission decision to be made by the member; no app can bypass it.
     let fitPushContext=null;
     function bindFitPushControls(){
       const slot=document.getElementById('fit-push-slot');
@@ -5970,40 +5971,50 @@
         if(!current()||!config?.available)return;
         const registration=await navigator.serviceWorker.getRegistration();
         if(!current()||!registration?.active||!registration.pushManager)return;
-        let sub=await registration.pushManager.getSubscription();
-        if(!current())return;
         const localKey='fit_push_opt_in_v1_'+encodeURIComponent(member);
-        let optedIn=false;try{optedIn=!!sub&&localStorage.getItem(localKey)==='1';}catch{}
-        const button=document.createElement('button');
-        button.type='button';button.className='w-full min-h-[44px] text-[12px] font-semibold text-[#64748B] text-center';
-        button.textContent=optedIn?'앱 알림 끄기':'PT 일지 · 피드백 알림 받기';
-        slot.replaceChildren(button);
-        button.onclick=async()=>{
-          if(!current())return;
-          button.disabled=true;
-          try{
-            if(optedIn&&sub){
-              const result=await postRecords({action:'pushUnsubscribe',member,date,session,subscription:{endpoint:sub.endpoint}});
-              if(result?.subscribed!==false)throw Error('알림 해제를 확인하지 못했어요');
-              await sub.unsubscribe();
-              try{localStorage.removeItem(localKey);}catch{}
-              button.textContent='PT 일지 · 피드백 알림 받기';optedIn=false;sub=null;
-            }else{
-              if(await Notification.requestPermission()!=='granted'){showToast('알림 권한을 허용해야 받을 수 있어요.');return;}
-              if(!current())return;
-              const raw=atob(config.publicKey.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-config.publicKey.length%4)%4));
-              const applicationServerKey=Uint8Array.from(raw,c=>c.charCodeAt(0));
-              sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
-              if(!current())return;
-              const result=await postRecords({action:'pushSubscribe',member,date,session,subscription:sub.toJSON()});
-              if(result?.subscribed!==true)throw Error('알림 등록을 확인하지 못했어요');
-              try{localStorage.setItem(localKey,'1');}catch{}
-              optedIn=true;button.textContent='앱 알림 끄기';
-              showToast('앱 알림을 설정했어요.');
-            }
-          }catch{showToast('알림을 설정하지 못했어요. 연결과 브라우저 권한을 확인해 주세요.');}
-          finally{button.disabled=false;}
+        const showStatus=message=>{
+          const notice=document.createElement('p');
+          notice.className='w-full min-h-[44px] px-3 py-2 text-[12px] font-semibold text-[#64748B] text-center';
+          notice.setAttribute('role','status');notice.textContent=message;slot.replaceChildren(notice);
         };
+        const subscribe=async()=>{
+          const raw=atob(config.publicKey.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-config.publicKey.length%4)%4));
+          const applicationServerKey=Uint8Array.from(raw,c=>c.charCodeAt(0));
+          const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
+          if(!current())return false;
+          const result=await postRecords({action:'pushSubscribe',member,date,session,subscription:sub.toJSON()});
+          if(result?.subscribed!==true)throw Error('알림 등록을 확인하지 못했어요');
+          try{localStorage.setItem(localKey,'1');}catch{}
+          return true;
+        };
+        const prompt=()=>{
+          if(!current())return;
+          const button=document.createElement('button');
+          button.type='button';button.className='w-full min-h-[48px] rounded-xl bg-[#302C26] px-4 text-[13px] font-extrabold text-white shadow-sm';
+          button.textContent='PT 일지 · 피드백 알림 켜기';
+          slot.replaceChildren(button);
+          button.onclick=async()=>{
+            if(!current())return;
+            button.disabled=true;
+            try{
+              if(await Notification.requestPermission()!=='granted'){
+                showStatus('알림이 꺼져 있어요. 브라우저 설정에서 FIT-CONNECT 알림을 허용해 주세요.');
+                return;
+              }
+              if(await subscribe())showStatus('PT 일지 · 피드백 알림이 켜져 있어요.');
+            }catch{showStatus('알림을 설정하지 못했어요. 연결과 브라우저 권한을 확인해 주세요.');}
+            finally{button.disabled=false;}
+          };
+        };
+        if(Notification.permission==='granted'){
+          try{
+            if(await subscribe())showStatus('PT 일지 · 피드백 알림이 켜져 있어요.');
+          }catch{prompt();}
+        }else if(Notification.permission==='denied'){
+          showStatus('알림이 꺼져 있어요. 브라우저 설정에서 FIT-CONNECT 알림을 허용해 주세요.');
+        }else{
+          prompt();
+        }
       }).catch(()=>{});
     }
 

@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T06:37:41Z",
-  "activeTaskId": "TASK-005",
-  "currentOwner": "chatgpt-work",
+  "updatedAt": "2026-12-21T06:41:13Z",
+  "activeTaskId": null,
+  "currentOwner": null,
   "branch": "ai/chatgpt-work/task-005-kakao-journal-share",
-  "status": "in_progress",
+  "status": "idle",
   "lastCommitSha": "unknown",
-  "progressSummary": "Claimed TASK-005 (Coach journal Kakao sharing with local dedup)",
+  "progressSummary": "Code and offline smoke verified; PR CI, approved deployment and physical Kakao share verification pending",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -21,15 +21,17 @@
     "cloudflare-assets/fit-exercise-suggestions.mjs",
     "tests/exercise-suggestions.test.mjs",
     "tests/homework-pt-video.test.cjs",
-    "coach-automation.test.mjs"
+    "coach-automation.test.mjs",
+    "tests/kakao-journal-share.test.mjs",
+    "v2-release-safety.test.mjs"
   ],
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "113/113 full offline smoke, including 6 new tests; production delivery not verified"
+    "summary": "120/120 offline smoke incl 6 notification regressions"
   },
   "unfinishedItems": [],
-  "nextStep": "Implement TASK-005 on branch ai/chatgpt-work/task-005-kakao-journal-share and run checkpoint.",
+  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
   "handoff": {
     "required": false,
     "fromAgent": null,

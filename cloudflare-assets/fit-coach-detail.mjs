@@ -29,7 +29,13 @@ export function restoreCoachRoutineDraft(saved,live,now=Date.now()){
   if(restored.some(r=>r.id==null||typeof r.name!=='string'))return null;
   return restored.map(r=>({...existing.get(String(r.id)),...r}));
 }
-export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest, exerciseSuggestionsRequest, queue = '' }) {
+export function changedJournalKinds(before,after){
+  const kind=r=>r.routineType==='homework'?'homework':'pt';
+  const signature=r=>JSON.stringify([r.name,r.weight,r.reps,r.sets,r.note,r.setDetails,r.videoId,r.videoUrl]);
+  const old=new Map(before.map(r=>[String(r.id),r]));
+  return [...new Set(after.filter(r=>{const prev=old.get(String(r.id));return !prev||kind(prev)!==kind(r)||signature(prev)!==signature(r);}).map(kind))];
+}
+export function renderCoachDetailSheet(memberName, detailDate, { daily, history, weekPtMap, weekPtRequest, exerciseSuggestionsRequest, queue = '', onJournalSaved }) {
   const weekDaysList = buildWeekDays(detailDate);
   const initialPtDays = weekPtMap || Object.fromEntries(weekDaysList.map(({ fullDate }) => [
     fullDate, (fullDate === detailDate && getPtSchedule(daily)) || { ptScheduled: false, ptTime: '' }
@@ -1273,6 +1279,12 @@ export function renderCoachDetailSheet(memberName, detailDate, { daily, history,
       }
 
       if(saveStatus)saveStatus.textContent='서버 저장 완료';
+      // Alert only after both server writes succeed and a journal kind has added/edited rows.
+      try{
+        const kinds=changedJournalKinds(JSON.parse(initialRoutines||'[]'),routines);
+        if(kinds.length)onJournalSaved?.(kinds);
+      }catch{/* A local reminder must never turn a successful save into a failure. */}
+
       try{sessionStorage.removeItem(draftKey)}catch{}
       try{localStorage.removeItem(draftKey);localStorage.removeItem(routineDraftKey)}catch{}
       const ovTarget = state.trainerOverview.find(x => x.name === memberName);

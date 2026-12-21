@@ -2911,6 +2911,8 @@
       b.classList.remove('flex', 'coach-fullscreen');
       const memberLink = document.getElementById('member-link-copy-value');
       if (memberLink) memberLink.value = '';
+      const noticeMessage=document.getElementById('journal-notice-message');
+      if(noticeMessage)noticeMessage.value='';
       document.getElementById('modal-body')?.querySelectorAll('video').forEach(video => video.pause());
       if(coachReturnScroll!==null){const at=coachReturnScroll;coachReturnScroll=null;requestAnimationFrame(()=>window.scrollTo(0,at));}
     }
@@ -4736,6 +4738,120 @@
       return copied;
     }
 
+    // Device-local reminder queue. Sharing is initiated by the coach, never an automatic message.
+    const coachJournalNoticeKey = 'fit_coach_journal_notices_v1';
+    const coachNoticeKinds = { pt: 'PT 수업일지', homework: '개인운동 숙제' };
+    function journalNoticeId(member, date, kind) { return JSON.stringify([member,date,kind]); }
+    function normalizeJournalNotices(rows, now = Date.now()) {
+      if (!Array.isArray(rows)) return [];
+      const seen = new Set();
+      return rows.filter(row => {
+        if (!row || typeof row.member !== 'string' || !row.member.trim() || row.member.length > 100 ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !Object.hasOwn(coachNoticeKinds,row.kind) ||
+            !Number.isFinite(row.created) || row.created > now || now-row.created > 14*86400000 ||
+            !['pending','sent'].includes(row.status)) return false;
+        const id=journalNoticeId(row.member,row.date,row.kind);
+        if(seen.has(id))return false;seen.add(id);return true;
+      }).map(({member,date,kind,created,status})=>({member,date,kind,created,status})).slice(0,100);
+    }
+    function addJournalNotices(rows, member, date, kinds, now = Date.now()) {
+      const next=normalizeJournalNotices(rows,now);
+      for(const kind of new Set(kinds)){
+        if(!next.some(row=>journalNoticeId(row.member,row.date,row.kind)===journalNoticeId(member,date,kind)))
+          next.unshift({member,date,kind,created:now,status:'pending'});
+      }
+      return normalizeJournalNotices(next,now);
+    }
+    function journalNoticeText(row, link) {
+      return row.member+' 회원님, 안녕하세요! 명진 트레이너입니다.\n'+row.date+' '+coachNoticeKinds[row.kind]+'가 등록되었어요.\n운동 내용과 수치, 등록된 자세 영상을 FIT-CONNECT에서 확인해 주세요.\n'+link;
+    }
+    function readJournalNotices(){
+      try{return normalizeJournalNotices(JSON.parse(localStorage.getItem(coachJournalNoticeKey)||'[]'));}catch{return [];}
+    }
+    function writeJournalNotices(rows){
+      try{localStorage.setItem(coachJournalNoticeKey,JSON.stringify(normalizeJournalNotices(rows)));return true;}catch{return false;}
+    }
+    function coachCanShareNotice(login=coachLoginVersion){
+      return state.appMode==='coach'&&state.isLive&&!!state.trainerPassword&&coachLoginVersion===login;
+    }
+    function queueCoachJournalNotices(member,date,kinds){
+      if(!coachCanShareNotice()||!kinds.length)return;
+      if(!writeJournalNotices(addJournalNotices(readJournalNotices(),member,date,kinds)))showToast('일지는 저장됐지만 카톡 안내 대기 목록은 이 기기에 저장하지 못했어요.');
+      else {
+        const badge=document.getElementById('coach-journal-notice-count');
+        if(badge)badge.textContent=readJournalNotices().filter(row=>row.status==='pending').length+'건 대기';
+      }
+    }
+    function openCoachJournalNoticeList(){
+      if(!coachCanShareNotice())return;
+      const rows=readJournalNotices();
+      openModal('일지 카카오톡 안내', `<div class="space-y-3">
+        <p class="text-[12px] text-[#475569]">저장 완료된 일지입니다. 카톡에서 회원님을 직접 선택해 보내고, 전송 후 ‘보냈어요’를 눌러 주세요. 전송 완료 여부는 이 기기에서만 관리합니다.</p>
+        ${rows.length?rows.map((row,i)=>`<div class="rounded-2xl bg-[#F4F6F9] p-3 flex items-center gap-2">
+          <div class="flex-1 min-w-0"><p class="font-bold text-[13px] text-[#172B46]">${escapeHtml(row.member)} 회원님</p><p class="text-[11px] text-[#475569]">${escapeHtml(row.date)} · ${coachNoticeKinds[row.kind]}</p></div>
+          <button type="button" data-journal-notice-index="${i}" class="tap-scale shrink-0 rounded-xl px-3 py-2 bg-[#FEE500] text-[#191919] text-[12px] font-extrabold">${row.status==='sent'?'다시 안내':'카톡 안내'}</button></div>`).join(''):'<p class="text-sm text-[#475569]">안내할 일지가 아직 없어요.</p>'}
+      </div>`);
+      document.querySelectorAll('[data-journal-notice-index]').forEach(button=>button.onclick=()=>{
+        const row=rows[Number(button.dataset.journalNoticeIndex)];
+        if(row)void openCoachJournalNotice(row);
+      });
+    }
+    async function openCoachJournalNotice(row){
+      const login=coachLoginVersion;
+      if(!coachCanShareNotice(login))return;
+      if(row.status==='sent'&&!window.confirm('이미 보냈다고 표시한 일지예요. 다시 안내할까요?'))return;
+      openModal('카카오톡 안내 · '+row.member,`<div id="journal-notice-preview" class="space-y-3">
+        <p class="text-[13px] font-bold text-[#172B46]">${escapeHtml(row.member)} 회원님 · ${escapeHtml(row.date)} · ${coachNoticeKinds[row.kind]}</p>
+        <p class="text-[12px] text-[#475569]">회원 전용 링크를 확인하는 중이에요.</p>
+        <textarea id="journal-notice-message" readonly rows="6" autocomplete="off" spellcheck="false" class="w-full rounded-xl bg-[#F4F6F9] p-3 text-[13px]"></textarea>
+        <button id="journal-notice-share" type="button" disabled class="w-full rounded-xl bg-[#FEE500] text-[#191919] py-3 text-sm font-extrabold">공유창 열기 · 카카오톡 선택</button>
+        <button id="journal-notice-copy" type="button" disabled class="w-full rounded-xl bg-[#F4F6F9] py-3 text-sm font-bold">문구와 링크 복사</button>
+        <button id="journal-notice-sent" type="button" disabled class="w-full rounded-xl hero-navy text-white py-3 text-sm font-bold">카톡으로 보냈어요</button>
+        <p id="journal-notice-status" role="status" class="text-[12px] text-[#475569]">다른 회원이나 단체방에는 보내지 마세요. 발송은 자동으로 되지 않습니다.</p>
+        <button id="journal-notice-back" type="button" class="w-full py-2 text-sm font-bold">대기 목록</button>
+      </div>`);
+      const root=document.getElementById('journal-notice-preview');
+      const current=()=>coachCanShareNotice(login)&&root?.isConnected&&document.getElementById('modal-backdrop')?.classList.contains('flex');
+      const by=id=>root.querySelector('#journal-notice-'+id);
+      by('back').onclick=openCoachJournalNoticeList;
+      const status=by('status');
+      let token;
+      try{token=await resolveMemberToken(row.member);}catch{}
+      if(!current())return;
+      if(!token){status.textContent='유효한 회원 링크를 확인하지 못했어요. 회원 상세에서 링크를 확인한 후 다시 시도해 주세요.';return;}
+      const link=memberLinkUrl(window.location.origin+'/',row.member,token,row.date);
+      const message=journalNoticeText(row,link);
+      by('message').value=message;
+      root.querySelector('p:nth-child(2)').textContent='받는 사람을 확인하고 카카오톡으로 공유하세요.';
+      const share=by('share'), copy=by('copy'), sent=by('sent');
+      const ready=()=>{if(current())sent.disabled=false;};
+      copy.disabled=false;
+      share.disabled=typeof navigator.share!=='function';
+      if(share.disabled)status.textContent='이 브라우저는 공유창을 지원하지 않아요. 문구와 링크를 복사해 카카오톡에 붙여넣어 주세요.';
+      share.onclick=async()=>{
+        if(!current())return;
+        share.disabled=true;copy.disabled=true;
+        try{await navigator.share({text:message});if(current()){status.textContent='공유창에 전달했어요. 실제 카톡 발송을 확인한 뒤 보냈어요를 눌러 주세요.';ready();}}
+        catch(error){if(current())status.textContent=error?.name==='AbortError'?'공유를 취소했어요. 아직 발송 완료로 표시하지 않았어요.':'공유창을 열지 못했어요. 복사 버튼을 이용해 주세요.';}
+        finally{if(current()){share.disabled=false;copy.disabled=false;}}
+      };
+      copy.onclick=async()=>{
+        if(!current())return;
+        copy.disabled=true;
+        try{if(await copyTextSafe(message)){if(current()){status.textContent='복사했어요. 회원님 카카오톡에 붙여넣어 보내주세요.';ready();}}
+        else if(current()){by('message').focus();by('message').select();status.textContent='문구를 직접 복사해 보내 주세요.';ready();}}
+        finally{if(current())copy.disabled=false;}
+      };
+      sent.onclick=()=>{
+        if(!current())return;
+        const id=journalNoticeId(row.member,row.date,row.kind);
+        if(!writeJournalNotices(readJournalNotices().map(item=>journalNoticeId(item.member,item.date,item.kind)===id?{...item,status:'sent'}:item))){
+          status.textContent='발송 표시를 저장하지 못했어요. 중복 발송하지 않도록 확인해 주세요.';return;
+        }
+        closeModal();renderAll();showToast('카톡 안내 완료로 표시했어요.');
+      };
+    }
+
     async function copyMemberLink(memberName) {
       const base = isLiveOrigin ? (window.location.origin + window.location.pathname) : 'https://fit-connect.sinm54388.workers.dev/';
       showToast(`${memberName}님 전용 링크 확인 중...`);
@@ -4881,7 +4997,7 @@
     let coachDetailModule;
     function loadCoachDetail() {
       if (!coachDetailModule) {
-        coachDetailModule = import('/fit-coach-detail.mjs?v=20261221-recovery').catch(error => {
+        coachDetailModule = import('/fit-coach-detail.mjs?v=20261221-kakao-share').catch(error => {
           coachDetailModule = null;
           throw error;
         });
@@ -4891,6 +5007,7 @@
 
     async function openCoachDetailSheet(memberName, detailDate = state.selectedDate, queue = '') {
       const title = `${memberName} 회원님 · 상세 & 바로 답글`;
+      const noticeLogin=coachLoginVersion;
       if(coachReturnScroll===null)coachReturnScroll=window.scrollY;
       openModal(title, '<div id="cd-loading" class="h-48 rounded-2xl skeleton"></div>', true);
       const loading = document.getElementById('cd-loading');
@@ -4899,7 +5016,7 @@
         const [{ renderCoachDetailSheet }, data] = await Promise.all([
           loadCoachDetail(), fetchMemberForCoach(memberName, detailDate), loadCoachPrefs().then(()=>saveCoachPref(memberName,{touch:true})).catch(()=>{showToast('회원 설정 동기화 실패 · 다시 열어 주세요');})
         ]);
-        if (isCurrent()) renderCoachDetailSheet(memberName, detailDate, {...data, queue});
+        if (isCurrent()) renderCoachDetailSheet(memberName, detailDate, {...data, queue, onJournalSaved:kinds=>{if(coachCanShareNotice(noticeLogin))queueCoachJournalNotices(memberName,detailDate,kinds);}});
       } catch {
         if (isCurrent()) openModal(title, '<p class="text-sm text-[#475569]">회원 상세를 불러오지 못했어요. 닫은 뒤 다시 열어 주세요.</p>', true);
       }
@@ -5214,7 +5331,7 @@
         document.getElementById('btn-coach-logout').addEventListener('click', async () => {
           if(coachQuickSession.busy||coachQuickSession.pending?.running){showToast('일지 처리 또는 영상 전송이 끝난 뒤 로그아웃해 주세요.');return;}
           try {
-            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261221-recovery');
+            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261221-kakao-share');
             await loadQuickWorkspace(coachQuickSession);
             if((coachQuickSession.value||coachQuickSession.pending)&&!confirm('로그아웃하면 이 기기의 미등록 임시 일지와 영상이 삭제됩니다. 계속할까요?'))return;
             if(!await clearQuickWorkspace(coachQuickSession)){if(!confirm('기기 임시 기록을 지우지 못했어요. 그래도 로그아웃할까요? 다른 사람과 공유하는 기기라면 브라우저 사이트 데이터도 삭제해 주세요.'))return;coachQuickSession.revoked=true;coachQuickSession.releaseWorkspace?.();}
@@ -5226,6 +5343,7 @@
           try {
             localStorage.removeItem('fit_coach_pw_v2');
             localStorage.removeItem('fit_coach_auto_v1');
+            localStorage.removeItem(coachJournalNoticeKey);
             for(const storage of [localStorage,sessionStorage]){
               for(let index=storage.length-1;index>=0;index--){
                 const key=storage.key(index);
@@ -6518,6 +6636,7 @@
                 <span class="text-[14px] font-extrabold">수업 중 빠른 기록</span>
                 <span id="coach-quick-queue-status" class="text-[11px] font-bold text-white/90">${coachQuickSession.pending?(coachQuickSession.pending.running?'영상 전송 중':'이어서 등록'):'열기'}</span>
               </button>` : ''}${scheduled.length ? scheduled.map(m=>`<button type="button" data-coach-search-name="${escapeHtml(m.name)}" ${m.name.includes(state.coachSearch || '') ? '' : 'style="display:none"'} data-cname="${escapeHtml(m.name)}" class="c-detail-btn tap-scale w-full flex items-center gap-3 bg-[#F4F6F9] rounded-xl px-3 py-3 text-left"><span class="text-[14px] font-extrabold text-[#1D4ED8] shrink-0">${escapeHtml(m.ptTime||'시간 미정')}</span><span class="flex-1 min-w-0 text-[14px] font-bold text-[#111827]">${escapeHtml(m.name)} 회원님</span><span class="text-[11px] font-bold text-[#0F766E] shrink-0">${m.ptCompleted ? '일지 보기 ›' : '일지 작성 ›'}</span></button>`).join('') : '<p class="text-[12px] text-[#475569]">등록된 PT 일정이 없습니다.</p>'}</section>
+            ${state.isLive&&state.trainerPassword?`<button id="coach-journal-notices" type="button" class="tap-scale w-full rounded-2xl bg-white shadow-sm p-3 flex items-center justify-between gap-3 text-left"><span class="font-extrabold text-[13px] text-[#172B46]">일지 카카오톡 안내</span><span id="coach-journal-notice-count" class="rounded-xl bg-[#FEE500] text-[#191919] px-3 py-2 text-[12px] font-bold">${readJournalNotices().filter(row=>row.status==='pending').length}건 대기</span></button>`:''}
             <section class="hero-navy rounded-[26px] p-5 text-white space-y-3.5">
               <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 text-[#5EEAD4]">${state.selectedDate} 코칭 브리핑</span>
@@ -7189,6 +7308,7 @@
       if (goL) goL.addEventListener('click', () => { state.memberTab = 'lesson'; state.lessonView=(state.record.routines||[]).some(r=>r.routineType==='homework')?'personal':'pt'; renderAll(); });
       // Coach events
       document.getElementById('coach-automation-center')?.addEventListener('click', openCoachAutomation);
+      document.getElementById('coach-journal-notices')?.addEventListener('click',openCoachJournalNoticeList);
       document.getElementById('coach-refresh-overview')?.addEventListener('click', refreshCoachOverview);
       document.getElementById('coach-quick-registration')?.addEventListener('click', async (event) => {
         const button = event.currentTarget;
@@ -7201,7 +7321,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261221-recovery');
+          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261221-kakao-share');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           const workspace=coachQuickSession;
@@ -7265,7 +7385,8 @@
               const label=document.getElementById('coach-quick-queue-status');
               if(label)label.textContent=workspace.pending?(workspace.pending.running?'영상 전송 중':'이어서 등록'):'열기';
             },
-            onSaved(date) {
+            onSaved(date,lesson) {
+              if(lesson&&coachCanShareNotice(login))queueCoachJournalNotices(lesson.member,date,['pt']);
               if (date === state.selectedDate && state.appMode === 'coach' && coachLoginVersion === login) {
                 void refreshCoachOverview();
               }

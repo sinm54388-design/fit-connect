@@ -1,27 +1,5 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T06:37:41Z",
-  "locks": [
-    {
-      "taskId": "TASK-005",
-      "owner": "chatgpt-work",
-      "branch": "ai/chatgpt-work/task-005-kakao-journal-share",
-      "paths": [
-        "cloudflare-assets/fit-app.js",
-        "cloudflare-assets/fit-coach-detail.mjs",
-        "cloudflare-assets/fit-coach-quick-register.mjs",
-        "cloudflare-assets/index.html",
-        "cloudflare-assets/v2.html",
-        "cloudflare-worker.js",
-        "tests/kakao-journal-share.test.mjs",
-        "scripts/smoke-check.cjs",
-        ".ai/STATE.json",
-        ".ai/BACKLOG.json",
-        ".ai/LOCKS.json",
-        ".ai/HANDOFF_LOG.md"
-      ],
-      "acquiredAt": "2026-12-21T06:37:41Z",
-      "expiresAt": "2026-12-21T08:37:41Z"
-    }
-  ]
+  "updatedAt": "2026-12-21T06:41:13Z",
+  "locks": []
 }

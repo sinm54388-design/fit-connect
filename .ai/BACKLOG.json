@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T06:37:41Z",
+  "updatedAt": "2026-12-21T06:41:13Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -131,7 +131,7 @@
     {
       "id": "TASK-005",
       "title": "Coach journal Kakao sharing with local dedup",
-      "status": "in_progress",
+      "status": "done",
       "priority": "medium",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-005-kakao-journal-share",
@@ -144,6 +144,7 @@
         "cloudflare-worker.js",
         "tests/kakao-journal-share.test.mjs",
         "scripts/smoke-check.cjs",
+        "v2-release-safety.test.mjs",
         ".ai/STATE.json",
         ".ai/BACKLOG.json",
         ".ai/LOCKS.json",
@@ -157,6 +158,24 @@
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-005-kakao-journal-share"
+        },
+        {
+          "at": "2026-12-21T06:40:27Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-005-kakao-journal-share"
+        },
+        {
+          "at": "2026-12-21T06:41:13Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Implemented local coach journal Kakao sharing queue, verified member link, native share and copy fallback, manual sent status; privacy and dedup regression tests"
+        },
+        {
+          "at": "2026-12-21T06:41:13Z",
+          "event": "completed",
+          "agent": "chatgpt-work",
+          "summary": "Code and offline smoke verified; PR CI, approved deployment and physical Kakao share verification pending"
         }
       ]
     }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-20T18:30:29Z",
+  "updatedAt": "2026-12-21T03:33:20Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -80,6 +80,50 @@
           "agent": "chatgpt-work",
           "reason": "blocked",
           "to": "any"
+        }
+      ]
+    },
+    {
+      "id": "TASK-004",
+      "title": "Fix three P0 weekly regression findings",
+      "status": "in_progress",
+      "priority": "medium",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-004-p0-regression-fixes",
+      "scopePaths": [
+        "cloudflare-assets/fit-exercise-suggestions.mjs",
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-worker.js",
+        "tests/exercise-suggestions.test.mjs",
+        "tests/homework-pt-video.test.cjs",
+        "coach-automation.test.mjs",
+        "scripts/smoke-check.cjs",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        ".ai/STATE.json",
+        ".ai/BACKLOG.json",
+        ".ai/LOCKS.json",
+        ".ai/HANDOFF_LOG.md"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [
+        "Open PR",
+        "Verify exact PR CI",
+        "Merge after CI",
+        "Verify production exact asset and paths"
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T03:29:58Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-004-p0-regression-fixes"
+        },
+        {
+          "at": "2026-12-21T03:33:20Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Fixed three reproducible P0 regressions: alias suggestions, explicit-only previous values, ready direct-video filtering"
         }
       ]
     }

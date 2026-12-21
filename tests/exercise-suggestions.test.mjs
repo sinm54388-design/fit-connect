@@ -25,6 +25,8 @@ assert.equal(back.weight,50);
 assert.equal(back.video,true);
 assert.equal(list.find(e=>e.name==='스미스 스쿼트').video,false);
 assert.deepEqual(filterExerciseSuggestions(list,'백 스쿼트').map(e=>e.name),['바벨 백스쿼트']);
+assert.deepEqual(filterExerciseSuggestions([{name:'스쿼트'},{name:'프론트 스쿼트'}],'바벨 백스쿼트').map(e=>e.name),['스쿼트']);
+assert.deepEqual(filterExerciseSuggestions([{name:'벤치프레스'},{name:'인클라인 벤치프레스'}],'플랫 바벨 벤치프레스').map(e=>e.name),['벤치프레스']);
 assert.deepEqual(filterExerciseSuggestions(list,'스쿼트').map(e=>e.name),['스미스 스쿼트','바벨 백스쿼트']);
 assert.equal(filterExerciseSuggestions(list,'없음').length,0);
 assert.equal(buildExerciseSuggestions(insights,'2026-12-18').length,0);

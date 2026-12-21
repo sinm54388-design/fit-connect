@@ -378,3 +378,10 @@ test('quick queue retry and discard controls only display for interrupted jobs',
   session.pending.running=false;render();assert.equal(retry.style.display,'');assert.equal(discardPending.style.display,'');assert.equal(retry.disabled,false);
   session.pending=null;session.lastResult='완료';render();assert.equal(retry.style.display,'none');assert.equal(discardPending.style.display,'none');assert.equal(pendingStatus.textContent,'완료');
 });
+
+test('live quick registration keeps previous values reference-only until explicit load',()=>{
+  const appSource=fs.readFileSync('cloudflare-assets/fit-app.js','utf8');
+  const open=appSource.indexOf('openCoachQuickRegistration({');
+  assert.ok(open>=0);
+  assert.match(appSource.slice(open,open+220),/background:true,autoHistory:false/);
+});

@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-20T18:30:29Z",
-  "activeTaskId": "TASK-003",
+  "updatedAt": "2026-12-21T03:33:20Z",
+  "activeTaskId": "TASK-004",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-003-app-reliability-push",
-  "status": "handoff_ready",
-  "lastCommitSha": "unknown",
-  "progressSummary": "Implemented bounded upload retry, scoped draft recovery, gated opt-in Web Push with encryption and dedup; offline smoke 113/113",
+  "branch": "ai/chatgpt-work/task-004-p0-regression-fixes",
+  "status": "in_progress",
+  "lastCommitSha": "6934d92",
+  "progressSummary": "Fixed three reproducible P0 regressions: alias suggestions, explicit-only previous values, ready direct-video filtering",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -17,7 +17,11 @@
     "cloudflare-worker.js",
     "tests/app-reliability-push.test.mjs",
     "scripts/smoke-check.cjs",
-    "docs/PUSH_SETUP.md"
+    "docs/PUSH_SETUP.md",
+    "cloudflare-assets/fit-exercise-suggestions.mjs",
+    "tests/exercise-suggestions.test.mjs",
+    "tests/homework-pt-video.test.cjs",
+    "coach-automation.test.mjs"
   ],
   "testResults": {
     "status": "pass",
@@ -25,17 +29,17 @@
     "summary": "113/113 full offline smoke, including 6 new tests; production delivery not verified"
   },
   "unfinishedItems": [
-    "PR CI",
-    "human production approval",
-    "VAPID config",
-    "physical device delivery"
+    "Open PR",
+    "Verify exact PR CI",
+    "Merge after CI",
+    "Verify production exact asset and paths"
   ],
-  "nextStep": "Review exact PR CI, then human-approved central deploy and dedicated push secret setup; actual device verification",
+  "nextStep": "Review diff and secrets, publish one PR, wait for exact head CI",
   "handoff": {
-    "required": true,
-    "fromAgent": "chatgpt-work",
+    "required": false,
+    "fromAgent": null,
     "toAgent": null,
-    "reason": "blocked",
-    "requestedAt": "2026-12-20T18:30:29Z"
+    "reason": null,
+    "requestedAt": null
   }
 }

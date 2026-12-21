@@ -7208,7 +7208,8 @@
           await loadQuickWorkspace(workspace);
           requireCoach();
           openCoachQuickRegistration({
-            background:true,autoHistory:true,
+            // Previous values are reference-only until the coach explicitly requests them.
+            background:true,autoHistory:false,
             persist:()=>persistQuickWorkspace(workspace),
             selectedDate: state.selectedDate,
             sessionDraft: coachQuickSession,

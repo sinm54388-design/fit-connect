@@ -1,5 +1,20 @@
 // Member-scoped exercise name suggestions. No data is persisted here.
 const normalizeName = value => String(value || '').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+const normalizeAlias = value => normalizeName(value).replace(/[-_]+/g,'');
+const equivalentNames = [
+  ['스쿼트','백스쿼트','바벨스쿼트','바벨백스쿼트','squat','backsquat','barbellsquat','barbellbacksquat'],
+  ['벤치프레스','바벨벤치프레스','플랫벤치프레스','플랫바벨벤치프레스','benchpress','barbellbenchpress','flatbenchpress','flatbarbellbenchpress'],
+  ['랫풀다운','렛풀다운','랫풀','렛풀','latpulldown'],
+  ['푸쉬업','푸시업','pushup','pressup'],
+  ['힙쓰러스트','힙스러스트','hipthrust'],
+  ['루마니안데드리프트','루마니안데드','romaniandeadlift','rdl'],
+  ['사이드레터럴레이즈','사이드래터럴레이즈','측면레터럴레이즈','sidelateralraise','lateralraise']
+];
+const equivalentKey = value => {
+  const key=normalizeAlias(value);
+  const group=equivalentNames.find(names=>names.includes(key));
+  return group ? group[0] : '';
+};
 const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
 export function buildExerciseSuggestions(insights,date) {
   if (insights?.status !== 'success' || insights.scheduleAsOf !== date || !Array.isArray(insights.exerciseLibrary)) return [];
@@ -18,9 +33,10 @@ export function buildExerciseSuggestions(insights,date) {
 }
 export function filterExerciseSuggestions(entries,query,limit=6) {
   const key=normalizeName(query);
-  return entries.filter(e=>!key||normalizeName(e.name).includes(key)).sort((a,b)=>{
+  const alias=equivalentKey(query);
+  return entries.filter(e=>!key||normalizeName(e.name).includes(key)||(alias&&equivalentKey(e.name)===alias)).sort((a,b)=>{
     if(!key)return 0;
-    const rank=e=>normalizeName(e.name)===key?0:normalizeName(e.name).startsWith(key)?1:2;
+    const rank=e=>normalizeName(e.name)===key?0:normalizeName(e.name).startsWith(key)?1:normalizeName(e.name).includes(key)?2:alias&&equivalentKey(e.name)===alias?3:4;
     return rank(a)-rank(b);
   }).slice(0,limit);
 }

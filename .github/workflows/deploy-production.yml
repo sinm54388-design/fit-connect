@@ -7,6 +7,11 @@ on:
         description: 'Release summary / PR reference'
         required: true
         type: string
+      initialize_push:
+        description: 'Initialize push secrets only if both are absent (never rotates)'
+        required: false
+        type: boolean
+        default: false
       skip_auto_rollback:
         description: 'Disable automatic rollback on post-deploy failure (not recommended)'
         required: false
@@ -85,10 +90,20 @@ jobs:
           fi
 
       - name: Deploy FIT-CONNECT to Cloudflare Workers
+        if: inputs.initialize_push != true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@latest deploy
+
+      - name: Deploy with one-time push secret initialization
+        if: inputs.initialize_push == true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIT_PUSH_CONTACT: ${{ secrets.FIT_PUSH_CONTACT }}
+          FIT_PUSH_PROVISION_APPROVED: 'true'
+        run: node scripts/deploy-with-push.mjs
 
       - name: Wait for Edge Propagation
         run: sleep 8

@@ -9,7 +9,7 @@ const context=vm.createContext({});
 vm.runInContext(segment(worker,'function shiftDay(', '// Read-only trainer dashboard')+
   segment(worker,'function weekMonday(', 'async function memberRowsAscending')+
   segment(worker,'function buildMemberInsights(', 'async function handleRecords')+
-  segment(app,'function getHomeworkPtGuides(', '    async function openFormGuideModal'),context);
+  segment(app,'const EXERCISE_VIDEO_ALIASES = ', '    async function openFormGuideModal'),context);
 const r=(name,videoId,routineType='pt',note='')=>({name,videoId,routineType,note});
 const row=(date,routines)=>({date,data:{routines}});
 const date='2026-12-19';

@@ -996,7 +996,7 @@
       ],
 
       directVideos: [],
-      memberVideoView: { part: 'recent', videoLimit: 3 },
+      memberVideoView: { part: 'all', videoLimit: 10 },
       trainerOverview: []
     };
 
@@ -4041,14 +4041,7 @@
 
     // PT video references are supplied by the authenticated, date-scoped insights response.
     // Never infer that a self-uploaded clip or an arbitrary exercise-library clip was a PT lesson.
-    function getHomeworkPtGuides(name, date, insights) {
-      if (insights?.scheduleAsOf !== date) return [];
-      const exact = value => String(value || '').trim().toLowerCase().replace(/\s+/g, '');
-      const aliasKey = value => exact(value).normalize('NFKC').replace(/[\s_-]+/g, '');
-      // Only explicit equivalent names are interchangeable. Never use substring/fuzzy
-      // matches: front, goblet, smith, hack, unilateral and other distinct variants
-      // must not silently receive a back-squat clip.
-      const groups = [
+    const EXERCISE_VIDEO_ALIASES = [
         ['스쿼트','백스쿼트','바벨스쿼트','바벨백스쿼트','squat','backsquat','barbellsquat','barbellbacksquat'],
         ['프론트스쿼트','바벨프론트스쿼트','frontsquat','barbellfrontsquat'],
         ['고블릿스쿼트','gobletsquat'],
@@ -4060,10 +4053,18 @@
         ['힙쓰러스트','힙스러스트','hipthrust'],
         ['루마니안데드리프트','루마니안데드','romaniandeadlift','rdl'],
         ['사이드레터럴레이즈','사이드래터럴레이즈','측면레터럴레이즈','sidelateralraise','lateralraise']
-      ];
+    ];
+
+    function getHomeworkPtGuides(name, date, insights) {
+      if (insights?.scheduleAsOf !== date) return [];
+      const exact = value => String(value || '').trim().toLowerCase().replace(/\s+/g, '');
+      const aliasKey = value => exact(value).normalize('NFKC').replace(/[\s_-]+/g, '');
+      // Only explicit equivalent names are interchangeable. Never use substring/fuzzy
+      // matches: front, goblet, smith, hack, unilateral and other distinct variants
+      // must not silently receive a back-squat clip.
       const key = exact(name);
       if (!key) return [];
-      const group = groups.find(names => names.includes(aliasKey(name)));
+      const group = EXERCISE_VIDEO_ALIASES.find(names => names.includes(aliasKey(name)));
       const matches = Object.entries(insights.ptVideoGuides || {})
         .filter(([candidate]) => candidate === key || (group && group.includes(aliasKey(candidate))))
         .flatMap(([, guides]) => Array.isArray(guides) ? guides : [])
@@ -5642,6 +5643,12 @@
       return matches.length === 1 ? matches[0][0] : '미분류';
     }
 
+    function memberVideoExerciseKey(name) {
+      const key = String(name || '').normalize('NFKC').trim().toLowerCase().replace(/[\s_-]+/g, '');
+      const aliases = EXERCISE_VIDEO_ALIASES.find(names => names.includes(key));
+      return aliases ? aliases[0] : key;
+    }
+
     function renderMemberVideoLibrary() {
       if (!state.directVideos.length) return '';
       const { part, videoLimit } = state.memberVideoView;
@@ -5650,20 +5657,24 @@
         const id = entry.videoId || entry.demoKey;
         if (id && entry.name) exercises.set(id, entry.name);
       }
-      const videos = state.directVideos.map(video => ({
-        ...video,
-        uploadDay: getMemberVideoDate(video.createdAt),
-        exerciseName: exercises.get(video.id) || (getMemberVideoCategory(video.question) !== '미분류' || /^[\p{L}\p{N}\s()·/-]{1,60}$/u.test(String(video.question || '').trim()) ? String(video.question || '').trim() : '') || video.name || '운동 영상',
-        bodyPart: getMemberVideoCategory(exercises.get(video.id) || video.question)
-      })).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+      const seen = new Set();
+      const videos = state.directVideos.filter(video => video?.id && !seen.has(video.id) && seen.add(video.id)).map(video => {
+        const question = String(video.question || '').trim();
+        const generic = /^(?:회원\s*)?(?:자세\s*(?:체크|확인)\s*영상|운동\s*영상|영상)$/u.test(question);
+        const exerciseName = exercises.get(video.id) || (!generic && /^[\p{L}\p{N}\s()·/-]{1,60}$/u.test(question) ? question : '');
+        const name = exerciseName || video.name || '운동 영상';
+        return { ...video, uploadDay: getMemberVideoDate(video.createdAt),
+          exerciseName: name, groupKey: exerciseName ? memberVideoExerciseKey(exerciseName) : '',
+          bodyPart: getMemberVideoCategory(exerciseName) };
+      }).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
       const byPart = new Map();
       for (const video of videos) {
         if (!byPart.has(video.bodyPart)) byPart.set(video.bodyPart, []);
         byPart.get(video.bodyPart).push(video);
       }
-      const renderRows = list => `
+      const renderRows = (list, limit = list.length) => `
         <div class="space-y-2">
-          ${list.slice(0, videoLimit).map(v => `
+          ${list.slice(0, limit).map(v => `
             <div class="p-3 rounded-xl bg-[#EFF6FF] flex items-center justify-between gap-2">
               <button type="button" data-dvid="${escapeHtml(v.id)}" data-dvname="${escapeHtml(v.exerciseName || '운동 영상')}" data-dvexercise="${escapeHtml(v.exerciseName || '')}" data-dvfb="${escapeHtml(v.feedback || v.question || '')}" class="dv-play-btn tap-scale flex-1 min-w-0 text-left flex items-center justify-between gap-2">
                 <span class="min-w-0">
@@ -5675,18 +5686,41 @@
               </button>
               ${state.trainerPassword ? `<button type="button" data-dvdelid="${escapeHtml(v.id)}" class="dv-del-btn shrink-0 rounded-full bg-red-50 px-2.5 py-1.5 text-[11px] font-extrabold text-red-600">삭제</button>` : ''}
             </div>`).join('')}
-          ${list.length > videoLimit ? '<button type="button" data-video-more="videos" class="w-full rounded-xl bg-[#F4F6F9] py-2 text-[12px] font-bold text-[#1D4ED8]">영상 더 보기</button>' : ''}
+          ${list.length > limit ? '<button type="button" data-video-more="videos" class="w-full rounded-xl bg-[#F4F6F9] py-2 text-[12px] font-bold text-[#1D4ED8]">영상 더 보기</button>' : ''}
         </div>`;
       const labels = [...MEMBER_VIDEO_BODY_PARTS.map(([label]) => label), '미분류'];
-      const partVideos = part === 'recent' || !part ? videos : byPart.get(part);
+      const partVideos = part === 'all' || part === 'recent' || !part ? videos : (byPart.get(part) || []);
+      const groups = new Map();
+      for (const video of partVideos) {
+        const key = video.groupKey;
+        if (!groups.has(key)) {
+          const aliases = EXERCISE_VIDEO_ALIASES.find(names => names[0] === key);
+          groups.set(key, { name: aliases ? aliases[0] : key ? video.exerciseName : '종목 미확인 영상', videos: [] });
+        }
+        groups.get(key).videos.push(video);
+      }
+      const sortedGroups = [...groups.entries()].sort(([a, x], [b, y]) => !a ? 1 : !b ? -1 : x.name.localeCompare(y.name, 'ko'));
+      const renderGroups = () => `
+        <div class="space-y-2">
+          ${sortedGroups.slice(0, videoLimit).map(([key, group]) => `
+            <details class="rounded-xl bg-[#F4F6F9] p-3" data-video-exercise="${escapeHtml(key)}">
+              <summary class="cursor-pointer text-[13px] font-bold text-[#111827]">
+                ${escapeHtml(group.name)} <span class="text-[12px] font-semibold text-[#475569]">· ${group.videos.length}개</span>
+                ${group.videos[0]?.uploadDay ? `<span class="block pl-4 text-[11px] font-medium text-[#475569]">최근 ${escapeHtml(group.videos[0].uploadDay)}</span>` : ''}
+              </summary>
+              <div class="mt-2">${renderRows(group.videos)}</div>
+            </details>`).join('')}
+          ${sortedGroups.length > videoLimit ? '<button type="button" data-video-more="groups" class="w-full rounded-xl bg-[#F4F6F9] py-2 text-[12px] font-bold text-[#1D4ED8]">종목 더 보기</button>' : ''}
+        </div>`;
       return `
         <section class="bg-white rounded-[24px] p-5 space-y-3" aria-label="운동 영상">
           <h3 class="text-[15px] font-bold text-[#111827]">운동 영상 <span class="text-[12px] text-[#475569]">${videos.length}개</span></h3>
           <div class="flex flex-wrap gap-1.5" aria-label="운동 부위">
-            <button type="button" data-video-part="recent" aria-pressed="${part === 'recent' || !part}" class="rounded-full px-3 py-2 text-[12px] font-bold ${part === 'recent' || !part ? 'card-blue text-white' : 'bg-[#F4F6F9] text-[#475569]'}">최근 영상</button>
-            ${labels.map(label => `<button type="button" data-video-part="${label}" aria-pressed="${part === label}" class="rounded-full px-3 py-2 text-[12px] font-bold ${part === label ? 'card-blue text-white' : 'bg-[#F4F6F9] text-[#475569]'}">${label} ${byPart.get(label)?.length || 0}</button>`).join('')}
+            <button type="button" data-video-part="all" aria-pressed="${part === 'all' || !part}" class="rounded-full px-3 py-2 text-[12px] font-bold ${part === 'all' || !part ? 'card-blue text-white' : 'bg-[#F4F6F9] text-[#475569]'}">전체 종목</button>
+            ${labels.filter(label => byPart.has(label)).map(label => `<button type="button" data-video-part="${label}" aria-pressed="${part === label}" class="rounded-full px-3 py-2 text-[12px] font-bold ${part === label ? 'card-blue text-white' : 'bg-[#F4F6F9] text-[#475569]'}">${label} ${byPart.get(label)?.length || 0}</button>`).join('')}
+            <button type="button" data-video-part="recent" aria-pressed="${part === 'recent'}" class="rounded-full px-3 py-2 text-[12px] font-bold ${part === 'recent' ? 'card-blue text-white' : 'bg-[#F4F6F9] text-[#475569]'}">최근 영상</button>
           </div>
-          ${partVideos?.length ? renderRows(partVideos) : `<p class="px-1 py-2 text-[12px] text-[#475569]">이 부위에 분류된 영상이 없어요.</p>`}
+          ${partVideos.length ? (part === 'recent' ? renderRows(partVideos, videoLimit) : renderGroups()) : '<p class="px-1 py-2 text-[12px] text-[#475569]">이 부위에 분류된 영상이 없어요.</p>'}
         </section>`;
     }
 

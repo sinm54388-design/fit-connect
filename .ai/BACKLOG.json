@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-27T08:32:49Z",
+  "updatedAt": "2026-12-27T08:34:26Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -269,7 +269,7 @@
     {
       "id": "TASK-008",
       "title": "Group member exercise videos by movement",
-      "status": "in_progress",
+      "status": "done",
       "priority": "medium",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-008-exercise-video-library",
@@ -279,6 +279,7 @@
         "cloudflare-assets/v2.html",
         "cloudflare-worker.js",
         "v2-release-safety.test.mjs",
+        "tests/homework-pt-video.test.cjs",
         ".ai/STATE.json",
         ".ai/BACKLOG.json",
         ".ai/LOCKS.json",
@@ -292,6 +293,24 @@
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-008-exercise-video-library"
+        },
+        {
+          "at": "2026-12-27T08:34:21Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-008-exercise-video-library"
+        },
+        {
+          "at": "2026-12-27T08:34:26Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Grouped member videos by exercise and explicit aliases with expandable history and recent view retained"
+        },
+        {
+          "at": "2026-12-27T08:34:26Z",
+          "event": "completed",
+          "agent": "chatgpt-work",
+          "summary": "Code and offline smoke verified; remote CI and centrally approved production deploy remain"
         }
       ]
     }

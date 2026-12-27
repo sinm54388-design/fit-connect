@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-27T08:32:49Z",
-  "activeTaskId": "TASK-008",
-  "currentOwner": "chatgpt-work",
+  "updatedAt": "2026-12-27T08:34:26Z",
+  "activeTaskId": null,
+  "currentOwner": null,
   "branch": "ai/chatgpt-work/task-008-exercise-video-library",
-  "status": "in_progress",
+  "status": "idle",
   "lastCommitSha": "d38d1af",
-  "progressSummary": "Claimed TASK-008 (Group member exercise videos by movement)",
+  "progressSummary": "Code and offline smoke verified; remote CI and centrally approved production deploy remain",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -31,13 +31,10 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "125 smoke tests including 4 key provisioning tests"
+    "summary": "Offline smoke 125/125"
   },
-  "unfinishedItems": [
-    "Approved workflow execution",
-    "physical iPhone/Galaxy delivery"
-  ],
-  "nextStep": "Implement TASK-008 on branch ai/chatgpt-work/task-008-exercise-video-library and run checkpoint.",
+  "unfinishedItems": [],
+  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
   "handoff": {
     "required": false,
     "fromAgent": null,

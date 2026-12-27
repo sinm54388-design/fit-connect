@@ -1820,30 +1820,41 @@ test('coach member quick actions are first and outside tab panels', () => {
   }
 });
 
-test('member video library immediately shows three latest uploads while preserving body-part filters', () => {
+test('member video library defaults to exercise groups, preserves aliases and separates variants', () => {
   const run = app(() => assert.fail('No API request expected'));
   const videos = [
     {id:'direct:a', createdAt:'2026-12-10T00:00:00Z',question:'스쿼트'},
-    {id:'direct:b', createdAt:'2026-12-14T00:00:00Z',question:'레그프레스'},
+    {id:'direct:b', createdAt:'2026-12-14T00:00:00Z',question:'바벨 백스쿼트'},
     {id:'direct:c', createdAt:'2026-12-13T00:00:00Z',question:'벤치프레스'},
-    {id:'direct:d', createdAt:'2026-12-12T00:00:00Z',question:'랫풀다운'}
+    {id:'direct:d', createdAt:'2026-12-12T00:00:00Z',question:'프론트스쿼트'},
+    {id:'direct:e', createdAt:'2026-12-11T00:00:00Z',question:'회원 자세 체크 영상',name:'IMG_001.mp4'},
+    {id:'direct:a', createdAt:'2026-12-10T00:00:00Z',question:'스쿼트'}
   ];
   run('state.directVideos = '+JSON.stringify(videos));
-  assert.equal(run('state.memberVideoView.part'),'recent');
-  const recent = run('renderMemberVideoLibrary()');
-  assert.match(recent,/data-video-part="recent" aria-pressed="true"/);
-  assert.deepEqual([...recent.matchAll(/data-dvid="([^"]+)"/g)].map(m=>m[1]),['direct:b','direct:c','direct:d']);
-  assert.match(recent,/영상 더 보기/);
-  run("state.memberVideoView.videoLimit=13");
-  assert.equal([...run('renderMemberVideoLibrary()').matchAll(/data-dvid="/g)].length,4);
+  assert.equal(run('state.memberVideoView.part'),'all');
+  const grouped = run('renderMemberVideoLibrary()');
+  assert.match(grouped,/data-video-part="all" aria-pressed="true"/);
+  assert.match(grouped,/data-video-exercise="스쿼트"[\s\S]*?스쿼트[\s\S]*?2개[\s\S]*?data-dvid="direct:b"[\s\S]*?data-dvid="direct:a"/);
+  assert.match(grouped,/data-video-exercise="프론트스쿼트"/);
+  assert.match(grouped,/종목 미확인 영상/);
+  assert.equal([...grouped.matchAll(/data-dvid="/g)].length,5);
   run("state.memberVideoView={part:'하체',videoLimit:10}");
-  assert.deepEqual([...run('renderMemberVideoLibrary()').matchAll(/data-dvid="([^"]+)"/g)].map(m=>m[1]),['direct:b','direct:a']);
+  const legs = run('renderMemberVideoLibrary()');
+  assert.equal([...legs.matchAll(/data-dvid="/g)].length,3);
+  assert.doesNotMatch(legs,/data-dvid="direct:c"/);
   run("state.memberVideoView={part:'복근',videoLimit:10}");
   assert.match(run('renderMemberVideoLibrary()'),/이 부위에 분류된 영상이 없어요/);
   run("state.memberVideoView={part:'recent',videoLimit:3}");
-  assert.match(run('renderMemberVideoLibrary()'),/data-dvid="direct:b"/);
+  const recent=run('renderMemberVideoLibrary()');
+  assert.deepEqual([...recent.matchAll(/data-dvid="([^"]+)"/g)].map(m=>m[1]),['direct:b','direct:c','direct:d']);
+  assert.match(recent,/영상 더 보기/);
+  run("state.memberVideoView={part:'all',videoLimit:2}");
+  assert.match(run('renderMemberVideoLibrary()'),/종목 더 보기/);
+  run("state.memberVideoView.videoLimit=12");
+  assert.equal([...run('renderMemberVideoLibrary()').matchAll(/data-dvid="/g)].length,5);
+  run("state.trainerPassword='test'");
+  assert.match(run('renderMemberVideoLibrary()'),/data-dvdelid="direct:a"/);
 });
-
 
 test('direct capture requests HD, prioritizes MP4, and preserves camera quality through preparation and upload', async () => {
   const {quickCameraConstraints,quickCameraOptions,prepareQuickVideo} = await import('./cloudflare-assets/fit-coach-quick-register.mjs');

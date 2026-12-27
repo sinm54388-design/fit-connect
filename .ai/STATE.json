@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-21T07:08:06Z",
-  "activeTaskId": "TASK-007",
+  "updatedAt": "2026-12-27T08:32:49Z",
+  "activeTaskId": "TASK-008",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-007-push-provision",
-  "status": "handoff_ready",
-  "lastCommitSha": "unknown",
-  "progressSummary": "Prepared approved one-time push provisioning; generated key stays in protected runner temp file; no key rotation, validates existing secret names and cleans temp file",
+  "branch": "ai/chatgpt-work/task-008-exercise-video-library",
+  "status": "in_progress",
+  "lastCommitSha": "d38d1af",
+  "progressSummary": "Claimed TASK-008 (Group member exercise videos by movement)",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -37,12 +37,12 @@
     "Approved workflow execution",
     "physical iPhone/Galaxy delivery"
   ],
-  "nextStep": "Run approved central deploy with initialize_push when production credentials and FIT_PUSH_CONTACT configured; no real device access yet",
+  "nextStep": "Implement TASK-008 on branch ai/chatgpt-work/task-008-exercise-video-library and run checkpoint.",
   "handoff": {
-    "required": true,
-    "fromAgent": "chatgpt-work",
+    "required": false,
+    "fromAgent": null,
     "toAgent": null,
-    "reason": "blocked",
-    "requestedAt": "2026-12-21T07:08:06Z"
+    "reason": null,
+    "requestedAt": null
   }
 }

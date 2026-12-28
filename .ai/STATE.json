@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T13:58:44Z",
-  "activeTaskId": "TASK-009",
+  "updatedAt": "2026-12-28T18:21:44Z",
+  "activeTaskId": "TASK-010",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-009-video-startup",
+  "branch": "ai/chatgpt-work/task-010-video-stability",
   "status": "handoff_ready",
-  "lastCommitSha": "39578d4",
-  "progressSummary": "Reduced redundant R2 storage HEAD and scoped URL warming; enabled MP4 fast-start preparation; verified no-store and byte ranges",
+  "lastCommitSha": "89ed980",
+  "progressSummary": "Bounded foreground grant recovery, group expansion warming, data saver guard; existing media untouched",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -32,20 +32,19 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "126/126 offline smoke passed"
+    "summary": "129 smoke tests passed; release HTML identical"
   },
   "unfinishedItems": [
-    "GitHub upload approval",
-    "remote CI",
-    "production deploy",
-    "authenticated playback timing"
+    "Remote CI",
+    "Human-approved central deploy",
+    "Live member and real-device verification"
   ],
-  "nextStep": "Await explicit public GitHub upload approval and test member link; push branch and verify CI/central production deploy.",
+  "nextStep": "Publish branch, verify CI, merge, trigger human-approved production workflow, then verify member videos and close TASK-010",
   "handoff": {
     "required": true,
     "fromAgent": "chatgpt-work",
     "toAgent": null,
     "reason": "blocked",
-    "requestedAt": "2026-12-28T13:58:44Z"
+    "requestedAt": "2026-12-28T18:21:44Z"
   }
 }

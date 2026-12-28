@@ -1112,7 +1112,7 @@
         delete payload.session;
       }
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutMs = (payload?.action === 'directVideoBegin' || payload?.action === 'directVideoFinish' || payload?.action === 'memberSession' || payload?.action === 'coachVisionSuggest' || (payload?.action === 'dietSave' && Object.values(payload.diet || {}).some(meal => meal?.photos?.length))) ? 25000 : 12000;
+      const timeoutMs = (payload?.action === 'directVideoBegin' || payload?.action === 'directVideoFinish' || payload?.action === 'memberSession' || payload?.action === 'coachVisionSuggest' || (payload?.action === 'dietSave' && Object.values(payload.diet || {}).some(meal => meal?.photos?.length))) ? 25000 : payload?.action === 'directVideoPlay' ? 6500 : 12000;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
       try {
         let res;
@@ -1945,6 +1945,11 @@
       clearTimeout(videoWarmTimer);
       videoWarmTimer = setTimeout(warmVisibleVideoUrls, 100);
     }
+    // A group opens without a render or scroll. Prepare visible URLs as soon
+    // as the disclosure expands, including keyboard and touch navigation.
+    document.addEventListener('toggle', event => {
+      if (event.target?.matches?.('details[data-video-exercise]') && event.target.open) scheduleVideoWarm();
+    }, true);
     // New cards can enter the viewport without a render on mobile.
     window.addEventListener('scroll', scheduleVideoWarm, { passive: true, capture: true });
     document.addEventListener('pointerdown', event => {
@@ -1953,7 +1958,7 @@
     // Warm only authorization URLs, not video bytes, for the first visible clips.
     // Scope and date checks prevent work after navigation or switching members.
     function warmVisibleVideoUrls() {
-      if (!state.isLive || state.appMode !== 'member' || !state.session) return;
+      if (!state.isLive || state.appMode !== 'member' || !state.session || navigator.connection?.saveData) return;
       const { memberName, selectedDate, session, token } = state;
       const auth = { session };
       const buttons = [...document.querySelectorAll('.routine-guide-btn, .dv-play-btn')];
@@ -1967,7 +1972,43 @@
           state.selectedDate !== selectedDate || state.token !== token) return;
       for (const id of ids) void resolvePlayableVideoUrl(id, auth, memberName, selectedDate).catch(() => {});
     }
-    function resolvePlayableVideoUrl(videoId, authOverride, memberOverride, date = state.selectedDate, forceRefresh = false) {
+    // A single bounded duplicate read can hide an intermittent network stall.
+    // Only an actively opened direct video may trigger it; speculative warming
+    // stays single-request. The first success wins without replacing its URL.
+    function createVideoGrantRequest(request, hedgeMs = 2500) {
+      let attempts = 0, pending = 0, done = false, timer, activeCheck;
+      let accept, reject;
+      const started = Date.now();
+      const promise = new Promise((resolve, fail) => { accept = resolve; reject = fail; });
+      const finish = (error, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (error) reject(error); else accept(value);
+      };
+      const transient = error => !error?.status || error.status === 408 || error.status >= 500;
+      const active = () => Boolean(activeCheck?.());
+      function start() {
+        if (done || attempts >= 2) return;
+        attempts++; pending++;
+        Promise.resolve().then(request).then(value => finish(null, value), error => {
+          pending--;
+          if (done) return;
+          if (!transient(error)) { finish(error); return; }
+          if (attempts === 1 && active()) { clearTimeout(timer); start(); return; }
+          if (!pending) finish(error);
+        });
+      }
+      function prioritize(check) {
+        activeCheck = check;
+        if (done || attempts !== 1 || !active()) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => { if (active()) start(); }, Math.max(0, hedgeMs - (Date.now() - started)));
+      }
+      start();
+      return { promise, prioritize };
+    }
+    function resolvePlayableVideoUrl(videoId, authOverride, memberOverride, date = state.selectedDate, forceRefresh = false, foregroundCheck) {
       if (!videoId) return Promise.resolve('');
       const member = memberOverride || state.memberName;
       const auth = authOverride || (state.appMode === 'coach' ? { password: state.trainerPassword }
@@ -1978,12 +2019,19 @@
       const cached = videoPlayUrlCache.get(videoId);
       if (!forceRefresh && cached?.member === member && cached.scope === scope &&
           cached.credential === credential && (direct || cached.date === date) &&
-          Date.now() - cached.ts < 240000) return cached.promise;
+          Date.now() - cached.ts < 240000) {
+        if (foregroundCheck) cached.prioritize?.(foregroundCheck);
+        return cached.promise;
+      }
       const action = String(videoId).startsWith('direct:') ? { action: 'directVideoPlay', id: videoId }
         : { action: 'videoPlaybackUrl', fileId: videoId, videoId };
       const entry = { member, scope, credential, date, ts: Date.now() };
       const legacyAuth = auth.password ? auth : { token: state.token };
-      entry.promise = postRecords({ ...action, member, date, ...auth }).then(async result => {
+      const request = () => postRecords({ ...action, member, date, ...auth });
+      const grant = direct ? createVideoGrantRequest(request) : { promise: request() };
+      entry.prioritize = grant.prioritize;
+      if (foregroundCheck) grant.prioritize?.(foregroundCheck);
+      entry.promise = grant.promise.then(async result => {
         if (result?.status === 'not_migrated') {
           const legacy = await postAppsScript({ action: 'videoDownload', member, date, fileId: videoId, ...legacyAuth });
           if (legacy?.status === 'success' && legacy.base64) {
@@ -4155,10 +4203,10 @@
       let generation = 0, automaticRetry = false, timer;
       const active = () => slot.isConnected && document.getElementById('modal-backdrop')?.classList.contains('flex');
       const clear = () => clearTimeout(timer);
-      const failure = async () => {
+      const failure = async (allowAutomaticRetry = true) => {
         clear();
         if (!active()) return;
-        if (!automaticRetry && videoId) {
+        if (allowAutomaticRetry && !automaticRetry && videoId) {
           automaticRetry = true;
           await load(true);
           return;
@@ -4173,7 +4221,8 @@
         slot.innerHTML = '<div role="status" class="p-4 rounded-2xl bg-[#F4F6F9] text-center text-[12px] font-bold text-[#1D4ED8]">영상을 불러오는 중...</div>';
         try {
           const url = videoId && (refresh || !resolvedUrl) ?
-            await resolvePlayableVideoUrl(videoId, auth, member, date, refresh) : resolvedUrl;
+            await resolvePlayableVideoUrl(videoId, auth, member, date, refresh,
+              () => active() && generation === attempt) : resolvedUrl;
           if (!active() || generation !== attempt) return;
           slot.innerHTML = buildVideoPlayerHtml(url);
           const video = slot.querySelector('video');
@@ -4192,7 +4241,11 @@
           video.addEventListener('ended', clearCurrent);
           if (video.error) retry();
           else if (video.readyState < 2) timer = setTimeout(retry, 8000);
-        } catch { if (active() && generation === attempt) await failure(); }
+        } catch {
+          // Direct grant reads already get one bounded foreground retry.
+          // A failing grant must not cascade into another automatic attempt.
+          if (active() && generation === attempt) await failure(!String(videoId || '').startsWith('direct:'));
+        }
       }
       await load();
     }

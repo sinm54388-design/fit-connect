@@ -125,7 +125,11 @@ test('R2 media uses member-scoped records and preserves existing Supabase playba
   assert.equal((await create(small, 4)).alreadyTransferred, true, 'retry finds the uploaded small R2 object');
   assert.equal((await record('directVideoFinish', { id: small })).status, 200);
   assert.equal((await record('directVideoPlay', { id: small }, { member: 'Another member' })).status, 404);
-  const play = await (await record('directVideoPlay', { id: small })).json();
+  const beforeGrant = env.FIT_MEDIA.headReads;
+  const grantResponse = await record('directVideoPlay', { id: small });
+  assert.match(grantResponse.headers.get('Server-Timing'), /video_grant;dur=/);
+  const play = await grantResponse.json();
+  assert.equal(env.FIT_MEDIA.headReads, beforeGrant, 'native R2 video grant does not perform redundant storage HEAD');
   const signedUrl = new URL(play.url);
   signedUrl.searchParams.set('grant', signedUrl.searchParams.get('grant') + '.modified');
   assert.equal((await media(signedUrl)).status, 403);
@@ -137,10 +141,26 @@ test('R2 media uses member-scoped records and preserves existing Supabase playba
   const beforeRange = env.FIT_MEDIA.headReads;
   const range = await media(play.url, { headers: { Range: 'bytes=-2' } });
   assert.equal(range.status, 206);
+  assert.match(range.headers.get('Server-Timing'), /media;dur=/);
   assert.equal(range.headers.get('Content-Range'), 'bytes 2-3/4');
   assert.equal(await range.text(), 'cd');
   assert.equal(env.FIT_MEDIA.headReads, beforeRange, 'verified range should use one R2 get');
   assert.equal((await media(play.url, { headers: { Range: 'bytes=4-' } })).status, 416);
+  // A mismatched grant must never serve bytes, whether requesting the entire
+  // object, an initial range (Safari), an end range or HEAD.
+  const smallRow = rows.get(small);
+  const expectedMime = smallRow.mime;
+  smallRow.mime = 'video/quicktime';
+  const wrongMime = await (await record('directVideoPlay', { id: small })).json();
+  smallRow.mime = expectedMime;
+  for (const options of [{}, {method:'HEAD'}, {headers:{Range:'bytes=0-1'}}, {headers:{Range:'bytes=-2'}}])
+    assert.equal((await media(wrongMime.url, options)).status, 409);
+  const expectedSize = smallRow.size_bytes;
+  smallRow.size_bytes = 5;
+  const wrongSize = await (await record('directVideoPlay', { id: small })).json();
+  smallRow.size_bytes = expectedSize;
+  assert.equal((await media(wrongSize.url)).status, 409);
+  assert.equal((await media(wrongSize.url,{headers:{Range:'bytes=0-1'}})).status, 409);
 
   const large = crypto.randomUUID();
   const file = new Blob([new Uint8Array(partBytes * 8), 'end']);
@@ -230,4 +250,9 @@ test('R2 media uses member-scoped records and preserves existing Supabase playba
   await env.FIT_MEDIA.put('r2/fit-direct-videos/' + row.storage_path, 'abcd', { httpMetadata: { contentType: 'video/mp4' } });
   const moved = await (await record('directVideoPlay', { id: old })).json();
   assert.equal(await (await media(moved.url)).text(), 'abcd');
+  const migratedHeads = env.FIT_MEDIA.headReads;
+  const migratedRange = await media(moved.url, {headers:{Range:'bytes=0-1'}});
+  assert.equal(migratedRange.status, 206);
+  assert.equal(await migratedRange.text(), 'ab');
+  assert.equal(env.FIT_MEDIA.headReads, migratedHeads, 'migrated R2 grant carries known storage size');
 });

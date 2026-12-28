@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-27T08:34:26Z",
-  "activeTaskId": null,
-  "currentOwner": null,
-  "branch": "ai/chatgpt-work/task-008-exercise-video-library",
-  "status": "idle",
-  "lastCommitSha": "d38d1af",
-  "progressSummary": "Code and offline smoke verified; remote CI and centrally approved production deploy remain",
+  "updatedAt": "2026-12-28T13:58:44Z",
+  "activeTaskId": "TASK-009",
+  "currentOwner": "chatgpt-work",
+  "branch": "ai/chatgpt-work/task-009-video-startup",
+  "status": "handoff_ready",
+  "lastCommitSha": "39578d4",
+  "progressSummary": "Reduced redundant R2 storage HEAD and scoped URL warming; enabled MP4 fast-start preparation; verified no-store and byte ranges",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -26,20 +26,26 @@
     "v2-release-safety.test.mjs",
     ".github/workflows/deploy-production.yml",
     "scripts/deploy-with-push.mjs",
-    "tests/push-provision.test.mjs"
+    "tests/push-provision.test.mjs",
+    "r2-media.test.mjs"
   ],
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "Offline smoke 125/125"
+    "summary": "126/126 offline smoke passed"
   },
-  "unfinishedItems": [],
-  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
+  "unfinishedItems": [
+    "GitHub upload approval",
+    "remote CI",
+    "production deploy",
+    "authenticated playback timing"
+  ],
+  "nextStep": "Await explicit public GitHub upload approval and test member link; push branch and verify CI/central production deploy.",
   "handoff": {
-    "required": false,
-    "fromAgent": null,
+    "required": true,
+    "fromAgent": "chatgpt-work",
     "toAgent": null,
-    "reason": null,
-    "requestedAt": null
+    "reason": "blocked",
+    "requestedAt": "2026-12-28T13:58:44Z"
   }
 }

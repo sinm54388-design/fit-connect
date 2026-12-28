@@ -1378,7 +1378,7 @@
       // Try a fast, lossless MP4 container conversion even on browsers without
       // WebCodecs and for small QuickTime clips. Never destroy the source.
       const mime = normalizeVideoMime(file);
-      if ((mime === 'video/quicktime' || (preserveQuality && mime === 'video/mp4')) && !signal?.aborted) {
+      if ((mime === 'video/quicktime' || mime === 'video/mp4') && !signal?.aborted) {
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener('abort', cancel, { once: true });
@@ -1934,12 +1934,28 @@
     }
 
     const videoPlayUrlCache = new Map();
+    let videoWarmTimer;
+    function warmVideoButton(button) {
+      if (!state.isLive || state.appMode !== 'member' || !state.session) return;
+      const id = button?.dataset.gvidid || button?.dataset.dvid;
+      if (!String(id || '').startsWith('direct:')) return;
+      void resolvePlayableVideoUrl(id, { session: state.session }, state.memberName, state.selectedDate).catch(() => {});
+    }
+    function scheduleVideoWarm() {
+      clearTimeout(videoWarmTimer);
+      videoWarmTimer = setTimeout(warmVisibleVideoUrls, 100);
+    }
+    // New cards can enter the viewport without a render on mobile.
+    window.addEventListener('scroll', scheduleVideoWarm, { passive: true, capture: true });
+    document.addEventListener('pointerdown', event => {
+      warmVideoButton(event.target?.closest?.('.routine-guide-btn, .dv-play-btn'));
+    }, { passive: true, capture: true });
     // Warm only authorization URLs, not video bytes, for the first visible clips.
     // Scope and date checks prevent work after navigation or switching members.
     function warmVisibleVideoUrls() {
-      if (!state.isLive || state.appMode !== 'member') return;
+      if (!state.isLive || state.appMode !== 'member' || !state.session) return;
       const { memberName, selectedDate, session, token } = state;
-      const auth = session ? { session } : { token };
+      const auth = { session };
       const buttons = [...document.querySelectorAll('.routine-guide-btn, .dv-play-btn')];
       const ids = [...new Set(buttons.filter(button => {
         const r = button.getBoundingClientRect();
@@ -1947,11 +1963,9 @@
       }).map(button => button.dataset.gvidid || button.dataset.dvid)
         .filter(id => String(id || '').startsWith('direct:')))].slice(0, 2);
       if (!ids.length) return;
-      setTimeout(() => {
-        if (state.appMode !== 'member' || state.memberName !== memberName ||
-            state.selectedDate !== selectedDate || state.token !== token) return;
-        for (const id of ids) void resolvePlayableVideoUrl(id, auth, memberName, selectedDate).catch(() => {});
-      }, 250);
+      if (state.appMode !== 'member' || state.memberName !== memberName ||
+          state.selectedDate !== selectedDate || state.token !== token) return;
+      for (const id of ids) void resolvePlayableVideoUrl(id, auth, memberName, selectedDate).catch(() => {});
     }
     function resolvePlayableVideoUrl(videoId, authOverride, memberOverride, date = state.selectedDate, forceRefresh = false) {
       if (!videoId) return Promise.resolve('');
@@ -1959,11 +1973,15 @@
       const auth = authOverride || (state.appMode === 'coach' ? { password: state.trainerPassword }
         : state.session ? { session: state.session } : { token: state.token });
       const scope = auth.password ? 'coach' : 'member';
+      const credential = auth.password || auth.session || auth.token;
+      const direct = String(videoId).startsWith('direct:');
       const cached = videoPlayUrlCache.get(videoId);
-      if (!forceRefresh && cached?.member === member && cached.scope === scope && Date.now() - cached.ts < 240000) return cached.promise;
+      if (!forceRefresh && cached?.member === member && cached.scope === scope &&
+          cached.credential === credential && (direct || cached.date === date) &&
+          Date.now() - cached.ts < 240000) return cached.promise;
       const action = String(videoId).startsWith('direct:') ? { action: 'directVideoPlay', id: videoId }
         : { action: 'videoPlaybackUrl', fileId: videoId, videoId };
-      const entry = { member, scope, ts: Date.now() };
+      const entry = { member, scope, credential, date, ts: Date.now() };
       const legacyAuth = auth.password ? auth : { token: state.token };
       entry.promise = postRecords({ ...action, member, date, ...auth }).then(async result => {
         if (result?.status === 'not_migrated') {
@@ -4086,7 +4104,7 @@
       openModal(`자극 근육 · 자세 가이드`, `
         <div class="space-y-4">
           ${ptGuides.length ? `<div class="rounded-2xl bg-[#EFF6FF] p-3 space-y-2"><label for="fg-pt-guide" class="block text-[12px] font-bold text-[#1D4ED8]">지난 PT 수업 영상</label><select id="fg-pt-guide" class="w-full rounded-xl bg-white p-2.5 text-[13px] font-bold">${selectedGuide < 0 ? '<option selected disabled value="-1">현재 연결된 영상</option>' : ''}${ptGuides.map((g,i)=>`<option value="${i}" ${i===selectedGuide?'selected':''}>${escapeHtml(g.date)} PT 수업${i===0?' · 최근':''}</option>`).join('')}</select></div>` : ''}
-          <div id="fg-video-slot">${resolvedUrl ? buildVideoPlayerHtml(resolvedUrl) : (videoId ? '<div class="p-4 rounded-2xl bg-[#F4F6F9] text-center text-[12px] font-bold text-[#1D4ED8]">🎬 영상을 불러오는 중...</div>' : '')}</div>
+          <div id="fg-video-slot">${(resolvedUrl || videoId) ? '<div class="p-4 rounded-2xl bg-[#F4F6F9] text-center text-[12px] font-bold text-[#1D4ED8]">🎬 영상을 불러오는 중...</div>' : ''}</div>
           <div class="p-4 rounded-[24px] bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
               <span class="text-[#111827] text-[13px] font-extrabold">${escapeHtml(title)}</span>
@@ -7160,7 +7178,7 @@
         b.addEventListener('click', () => openFormGuideModal(b.dataset.dvname, b.dataset.dvfb, '', b.dataset.dvid, b.dataset.dvexercise));
       });
 
-      warmVisibleVideoUrls();
+      scheduleVideoWarm();
 
       document.querySelectorAll('.dv-del-btn').forEach(b => {
         b.addEventListener('click', async () => {

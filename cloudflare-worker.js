@@ -131,6 +131,7 @@ async function handleR2Multipart(request,env,grant) {
   return json({status:'denied'},403);
 }
 async function handleR2Media(request,env) {
+  const started=performance.now();
   const denied=()=>json({status:'denied'},403);
   if(!r2MediaReady(env))return json({status:'error',code:'media_unavailable'},503);
   const grant=await readMediaGrant(request,env);
@@ -178,11 +179,19 @@ async function handleR2Media(request,env) {
     }
     if(!object)return json({status:'error',code:'video_not_found'},404);
     const contentType=object.httpMetadata?.contentType;
+    // Direct video grants include the verified upload metadata. Validate it
+    // against the actual object before serving any bytes, including HEAD.
+    // This avoids a redundant storage HEAD during URL authorization.
+    if(mime&&(!matchesMediaObject(object,size,mime))){
+      if(method!=='HEAD')await object.body?.cancel();
+      return json({status:'error',code:'video_metadata_mismatch'},409);
+    }
     const headers=new Headers({
       'Accept-Ranges':'bytes','Cache-Control':'private, no-store',
       'Content-Type':MEDIA_TYPES.has(contentType)?contentType:'application/octet-stream',
       'Content-Length':String(range?.length??object.size),
-      'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'
+      'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+      'Server-Timing':'media;dur='+(performance.now()-started).toFixed(1)
     });
     if(range)headers.set('Content-Range','bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+object.size);
     return new Response(method==='HEAD'?null:object.body,{status:range?206:200,headers});
@@ -1653,17 +1662,13 @@ async function handleRecords(request,env,ctx) {
           R2_MEDIA_PREFIX+'fit-direct-videos/'+row.storage_path;
         if(row.storage_path.startsWith(R2_MEDIA_PREFIX)&&!r2MediaReady(env))
           return json({status:'error',code:'media_unavailable'},503);
-        if(r2MediaReady(env)&&(r2Path===row.storage_path||await env.FIT_MEDIA.head(r2Path).catch(()=>null))){
-          let size=r2Path===row.storage_path?Number(row.size_bytes):undefined;
-          if(r2Path===row.storage_path&&String(row.mime||'').startsWith('video/')){
-            const object=await env.FIT_MEDIA.head(r2Path);
-            if(!object)return json({status:'error',code:'video_not_found'},404);
-            if(object.size!==size||object.httpMetadata?.contentType!==row.mime)
-              return json({status:'error',code:'video_metadata_mismatch'},409);
-            size=object.size;
-          }
-          const url=await mediaGrantUrl(request,env,{path:r2Path,size},'read',60*60_000);
-          return json({status:'success',url});
+        const nativeR2=r2Path===row.storage_path;
+        const migrated=!nativeR2&&r2MediaReady(env)?await env.FIT_MEDIA.head(r2Path).catch(()=>null):null;
+        if(r2MediaReady(env)&&(nativeR2||migrated)){
+          const size=nativeR2?Number(row.size_bytes):migrated.size;
+          const verifiedVideo=nativeR2&&String(row.mime||'').startsWith('video/')&&Number.isSafeInteger(size)&&size>0;
+          const url=await mediaGrantUrl(request,env,{path:r2Path,size,...(verifiedVideo?{mime:row.mime}:{})},'read',60*60_000);
+          return json({status:'success',url},200,{'Server-Timing':'video_grant;dur='+(performance.now()-requestStarted).toFixed(1)});
         }
         const signed=await send(bucket+'/sign/fit-direct-videos/'+path,'POST',{expiresIn:300});
         const partial=String(signed.signedURL||signed.signedUrl||'');
@@ -1688,8 +1693,9 @@ async function handleRecords(request,env,ctx) {
       const path=String(matches[0].storage_path||'');
       if(matches.length!==1||!path||path.includes('..')||!path.split('/').every(x=>/^[a-zA-Z0-9_.-]+$/.test(x)))return json({status:'error',code:'invalid_video_path'},409);
       const r2Path=R2_MEDIA_PREFIX+'fit-private-videos/'+path;
-      if(r2MediaReady(env)&&await env.FIT_MEDIA.head(r2Path).catch(()=>null)){
-        const url=await mediaGrantUrl(request,env,{path:r2Path},'read',60*60_000);
+      const migrated=r2MediaReady(env)?await env.FIT_MEDIA.head(r2Path).catch(()=>null):null;
+      if(migrated){
+        const url=await mediaGrantUrl(request,env,{path:r2Path,size:migrated.size},'read',60*60_000);
         return json({status:'success',url});
       }
       const signed=await fetch(base+'/storage/v1/object/sign/fit-private-videos/'+path.split('/').map(encodeURIComponent).join('/'),{
@@ -1893,7 +1899,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', 'e51fac63f7dacdb1'],
+  ['/fit-app.js', 'bcbf8b51046334e1'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

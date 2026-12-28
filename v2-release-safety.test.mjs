@@ -1904,3 +1904,21 @@ test('fragmented camera MP4 becomes flat fast-start MP4 with preserved video dim
   after.dispose();
   assert.equal(await remuxCompatibleMov(converted,signal),converted);
 });
+
+test('video URL warming deduplicates requests and never reuses another credential or member', async () => {
+  const run=app(async()=>Response.json({}));
+  run(`state.appMode='member'; state.session='session-1'; globalThis.calls=[];
+    postRecords=async payload=>{calls.push(payload);return {url:'https://fixture.test/video.mp4'}};
+    globalThis.button={dataset:{dvid:'direct:fixture'}};`);
+  run('warmVideoButton(button)');
+  await run("resolvePlayableVideoUrl('direct:fixture',{session:'session-1'},state.memberName)");
+  assert.equal(run('calls.length'),1);
+  await run("resolvePlayableVideoUrl('direct:fixture',{session:'session-2'},state.memberName)");
+  assert.equal(run('calls.length'),2);
+  await run("resolvePlayableVideoUrl('direct:fixture',{session:'session-2'},'Other')");
+  assert.equal(run('calls.length'),3);
+  await run("resolvePlayableVideoUrl('direct:fixture',{session:'session-2'},'Other',state.selectedDate,true)");
+  assert.equal(run('calls.length'),4);
+  run("state.session=''; warmVideoButton(button)");
+  assert.equal(run('calls.length'),4);
+});

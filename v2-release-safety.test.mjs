@@ -1922,3 +1922,49 @@ test('video URL warming deduplicates requests and never reuses another credentia
   run("state.session=''; warmVideoButton(button)");
   assert.equal(run('calls.length'),4);
 });
+
+test('direct video grant recovers a stalled foreground request with one bounded duplicate', async () => {
+  const run=app(async()=>Response.json({}));
+  run(`globalThis.calls=0; globalThis.finishFirst=null;
+    globalThis.grant=createVideoGrantRequest(()=>++calls===1
+      ? new Promise(resolve=>{finishFirst=resolve}) : Promise.resolve('recovered'),15);
+    grant.prioritize(()=>true);`);
+  assert.equal(await run('grant.promise'),'recovered');
+  assert.equal(run('calls'),2);
+  run("finishFirst('late')");
+  assert.equal(await run('grant.promise'),'recovered');
+});
+
+test('video grant does not duplicate fast, background, closed or denied requests', async () => {
+  const run=app(async()=>Response.json({}));
+  run(`globalThis.calls=0; globalThis.grant=createVideoGrantRequest(
+    ()=>{calls++;return Promise.resolve('fast')},10); grant.prioritize(()=>true)`);
+  assert.equal(await run('grant.promise'),'fast');
+  await new Promise(resolve=>setTimeout(resolve,25));
+  assert.equal(run('calls'),1);
+  for (const mode of ['background','closed']) {
+    run(`calls=0; globalThis.finishFirst=null; globalThis.open=true;
+      grant=createVideoGrantRequest(()=>{calls++;return new Promise(resolve=>{finishFirst=resolve})},10);
+      ${mode==='closed'?'grant.prioritize(()=>open); open=false;':''}`);
+    await new Promise(resolve=>setTimeout(resolve,25));
+    assert.equal(run('calls'),1,mode);
+    run("finishFirst('ok')");
+    assert.equal(await run('grant.promise'),'ok');
+  }
+  run(`calls=0; grant=createVideoGrantRequest(()=>{calls++;throw Object.assign(new Error('denied'),{status:403})},10);
+    grant.prioritize(()=>true)`);
+  await assert.rejects(run('grant.promise'),/denied/);
+  assert.equal(run('calls'),1);
+});
+
+test('video grant retries transient foreground failure but never loops or retries a background failure', async () => {
+  const run=app(async()=>Response.json({}));
+  run(`globalThis.calls=0; globalThis.grant=createVideoGrantRequest(
+    ()=>{calls++;throw Object.assign(new Error('offline'),{status:503})},1000);
+    grant.prioritize(()=>true)`);
+  await assert.rejects(run('grant.promise'),/offline/);
+  assert.equal(run('calls'),2);
+  run(`calls=0; grant=createVideoGrantRequest(()=>{calls++;throw new Error('offline')},10)`);
+  await assert.rejects(run('grant.promise'),/offline/);
+  assert.equal(run('calls'),1);
+});

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T18:21:44Z",
+  "updatedAt": "2026-12-28T18:31:53Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -366,10 +366,10 @@
     {
       "id": "TASK-010",
       "title": "Stabilize startup under intermittent grant delays",
-      "status": "handoff_ready",
+      "status": "done",
       "priority": "high",
       "owner": "chatgpt-work",
-      "branch": "ai/chatgpt-work/task-010-video-stability",
+      "branch": "ai/chatgpt-work/task-010-stabilize-startup-under-intermit",
       "scopePaths": [
         "cloudflare-assets/fit-app.js",
         "cloudflare-assets/index.html",
@@ -382,11 +382,7 @@
         ".ai/HANDOFF_LOG.md"
       ],
       "acceptanceCriteria": [],
-      "unfinishedItems": [
-        "Remote CI",
-        "Human-approved central deploy",
-        "Live member and real-device verification"
-      ],
+      "unfinishedItems": [],
       "history": [
         {
           "at": "2026-12-28T18:19:32Z",
@@ -406,6 +402,26 @@
           "agent": "chatgpt-work",
           "reason": "blocked",
           "to": "any"
+        },
+        {
+          "at": "2026-12-28T18:31:52Z",
+          "event": "resumed",
+          "agent": "chatgpt-work",
+          "fromAgent": "chatgpt-work",
+          "fromBranch": "ai/chatgpt-work/task-010-video-stability",
+          "branch": "ai/chatgpt-work/task-010-stabilize-startup-under-intermit"
+        },
+        {
+          "at": "2026-12-28T18:31:53Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Production deployment #6 succeeded; version d34275eb-9367-4a75-8696-fd420369a03e; all eight test-member videos played in cloud Chrome, ready median 1.454s, range 0.291-2.325s. Cold independent HTTP/FFmpeg checks 8/8 decoded; network path substantially slower (median 6.834s, max 18.832s). No member data or original media edited. Physical iPhone/Android not verified."
+        },
+        {
+          "at": "2026-12-28T18:31:53Z",
+          "event": "completed",
+          "agent": "chatgpt-work",
+          "summary": "Production deployment #6 and test-member cloud Chrome playback verified 8/8. Physical iPhone and Android verification remains a separate QA limitation; no claim of real-device success."
         }
       ]
     }

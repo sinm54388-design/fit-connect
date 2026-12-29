@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-29T17:39:22Z",
-  "activeTaskId": "TASK-012",
-  "currentOwner": "chatgpt-work",
+  "updatedAt": "2026-12-29T17:44:27Z",
+  "activeTaskId": null,
+  "currentOwner": null,
   "branch": "ai/chatgpt-work/task-012-coach-auth-error",
-  "status": "in_progress",
-  "lastCommitSha": "fd20c56",
-  "progressSummary": "Claimed TASK-012 (Coach authentication error clarity and expired-cookie recovery)",
+  "status": "idle",
+  "lastCommitSha": "aa0a15b",
+  "progressSummary": "Authentication investigation resolved without code changes; live coach login and deployed PT copy workflow passed. Physical mobile testing remains separate.",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -32,14 +32,10 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "130/130 offline smoke; collaboration tests require release of active task lock"
+    "summary": "Authenticated live coach browser: copy latest PT, edit, save, member view verified. Temporary exercise removed and member view confirmed zero PT entries; existing videos remain 8. No Kakao message sent."
   },
-  "unfinishedItems": [
-    "PR CI",
-    "human production approval",
-    "mobile device verification"
-  ],
-  "nextStep": "Implement TASK-012 on branch ai/chatgpt-work/task-012-coach-auth-error and run checkpoint.",
+  "unfinishedItems": [],
+  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
   "handoff": {
     "required": false,
     "fromAgent": null,

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-29T17:39:22Z",
+  "updatedAt": "2026-12-29T17:44:27Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -471,7 +471,7 @@
     {
       "id": "TASK-012",
       "title": "Coach authentication error clarity and expired-cookie recovery",
-      "status": "in_progress",
+      "status": "done",
       "priority": "medium",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-012-coach-auth-error",
@@ -490,6 +490,18 @@
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-012-coach-auth-error"
+        },
+        {
+          "at": "2026-12-29T17:44:26Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Production login succeeded with user re-entered credential; earlier rejected login not reproduced with valid authentication. No auth behavior changed."
+        },
+        {
+          "at": "2026-12-29T17:44:27Z",
+          "event": "completed",
+          "agent": "chatgpt-work",
+          "summary": "Authentication investigation resolved without code changes; live coach login and deployed PT copy workflow passed. Physical mobile testing remains separate."
         }
       ]
     }

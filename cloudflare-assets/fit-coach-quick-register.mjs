@@ -300,6 +300,21 @@ export function quickExerciseLine(name, kg, reps, count) {
   return name + (kg ? ' ' + Number(kg) + 'kg' : '') + ' ' + reps + '회 ' + count + '세트';
 }
 
+// Only copy exercise prescriptions. Never copy IDs, videos, completion or notes.
+export function previousPtDraft(history, date) {
+  const prior=history?.status==='success'?history.previousPt:null;
+  if(!prior||!/^\d{4}-\d{2}-\d{2}$/.test(prior.date)||prior.date>=date||!Array.isArray(prior.exercises)||!prior.exercises.length)return null;
+  const lines=prior.exercises.map(item=>{
+    const name=String(item?.name||'').trim();
+    if(!name||!Array.isArray(item.groups)||!item.groups.length)throw Error('이전 일지에 확인이 필요한 운동 수치가 있어요. 직접 입력해 주세요.');
+    const groups=item.groups.map(g=>quickExerciseLine(name,g.weight==null?'':String(g.weight),String(g.reps??''),String(g.sets??'')));
+    return [groups[0],...groups.slice(1).map(line=>line.slice(name.length).trim())].join(' / ');
+  });
+  const text=lines.join('\n');
+  if(text.length>3500)throw Error('이전 일지가 너무 길어요. 직접 입력해 주세요.');
+  return {date:prior.date,text};
+}
+
 // Keep one line per exercise when adding another block of sets, without changing
 // the values or ordering of its existing sets or any unrelated diary lines.
 export function appendQuickExercise(text, name, kg, reps, count) {
@@ -524,6 +539,7 @@ export function openCoachQuickRegistration(api) {
       </div>
       <div class="cq-card cq-recorded">
         <div class="cq-section-label">기록한 운동 <span><button id="coach-quick-undo" type="button" class="text-[#294e80] px-2 py-2" disabled>실행 취소</button> <span id="coach-quick-record-count">0개</span></span></div>
+        <button id="coach-quick-copy-pt" type="button" class="cq-add tap-scale">지난 PT 일지 불러오기</button>
         <p id="coach-quick-record-preview" aria-live="polite">아직 추가한 운동이 없어요.</p>
         <details id="coach-quick-manual">
           <summary>직접 입력 · 수정</summary>
@@ -593,7 +609,7 @@ export function openCoachQuickRegistration(api) {
   };
   const initialMembers = loadMembers().catch(() => null);
   const exercise = find('exercise'), custom = find('custom'), weight = find('weight'), reps = find('reps'), count = find('count'), add = find('add');
-  const previous = find('previous'), discard = find('discard'), more = find('add-more'), undo = find('undo');
+  const previous = find('previous'), copyPt=find('copy-pt'), discard = find('discard'), more = find('add-more'), undo = find('undo');
   const hintLabel = find('history-hint'), diskNote = find('draft-note');
   let pendingSet = restored?.pendingSet ?? true, undoState = restored?.undoState || null, internalEdit = false;
   const historyCache = new Map();
@@ -705,6 +721,29 @@ export function openCoachQuickRegistration(api) {
     } catch { historyCache.delete(JSON.stringify([member,date]));if(revision===at && form.isConnected && !automatic) setStatus('이전 기록을 불러오지 못했어요. 직접 입력해 주세요.'); }
   }
   previous.addEventListener('click',()=>loadPrevious(false));
+  copyPt.addEventListener('click',async()=>{
+    if(busy||copyPt.disabled||!api.history)return;
+    const member=memberInput.value,date=dateInput.value;
+    if(!member||!date){setStatus('회원과 날짜를 먼저 선택해 주세요.');return;}
+    if(input.value.trim()||currentName()||videoEntries.length){setStatus('기존 임시 기록을 보호하기 위해 빈 일지에서만 불러올 수 있어요.');return;}
+    const at=revision;
+    copyPt.disabled=true;setStatus('지난 PT 일지를 확인하고 있어요.');
+    try{
+      const history=await api.history(member,date);
+      if(revision!==at||!form.isConnected||busy||memberInput.value!==member||dateInput.value!==date)return;
+      if(history?.status!=='success')throw Error('지난 PT 일지를 조회하지 못했어요.');
+      const prior=previousPtDraft(history,date);
+      if(!prior){setStatus('이 날짜 이전에 등록된 PT 일지가 없어요.');return;}
+      const lesson=parseWorkout(quickWorkoutText(prior.text,member),new Date(),[member],date);
+      if(lesson.member!==member||lesson.date!==date)throw Error('이전 운동 이름을 확인해 주세요.');
+      if(!confirm(prior.date+' PT 일지의 운동 '+lesson.exercises.length+'개를 불러올까요? 영상과 코칭 메모는 복사하지 않아요.'))return;
+      undoState={text:input.value,exercise:exercise.value,custom:custom.value,weight:weight.value,reps:reps.value,count:count.value,pendingSet};
+      input.value=prior.text;manual.open=true;
+      internalEdit=true;input.dispatchEvent(new Event('input'));internalEdit=false;
+      setStatus(prior.date+' PT 일지를 불러왔어요. 오늘 실제 수치를 수정하고 확인 후 등록해 주세요.');
+    }catch(error){if(revision===at&&form.isConnected&&!busy)setStatus(error.message||'지난 PT 일지를 불러오지 못했어요.');}
+    finally{if(form.isConnected)copyPt.disabled=busy;}
+  });
   function resetDraft(){
     for(const entry of videoEntries)entry.preparation?.controller.abort();
     videoEntries=[];cueDraft=null;input.value='';exercise.value='';custom.value='';weight.value='';
@@ -757,7 +796,7 @@ export function openCoachQuickRegistration(api) {
   });
   function lock(locked) {
     busy = locked; session.busy = locked;
-    [input, memberInput, dateInput, fileInput, cameraInput, ...label.querySelectorAll('select,button'), ...summary.querySelectorAll('textarea'), review, save, exercise, custom, weight, reps, count, add, more, undo, previous, discard, ...stepButtons].forEach((control) => { control.disabled = locked; });
+    [input, memberInput, dateInput, fileInput, cameraInput, ...label.querySelectorAll('select,button'), ...summary.querySelectorAll('textarea'), review, save, exercise, custom, weight, reps, count, add, more, undo, previous, copyPt, discard, ...stepButtons].forEach((control) => { control.disabled = locked; });
     exerciseSearch.disabled=locked;exercisePicker.setLocked(locked);
     updateVideoControls();
     if(session.notify)session.notify();

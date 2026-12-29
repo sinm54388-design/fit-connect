@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-29T17:27:24Z",
+  "updatedAt": "2026-12-29T17:29:16Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -428,7 +428,7 @@
     {
       "id": "TASK-011",
       "title": "Copy previous PT session to editable quick journal",
-      "status": "in_progress",
+      "status": "handoff_ready",
       "priority": "medium",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-011-copy-previous-pt",
@@ -441,13 +441,30 @@
         "v2-release-safety.test.mjs"
       ],
       "acceptanceCriteria": [],
-      "unfinishedItems": [],
+      "unfinishedItems": [
+        "PR CI",
+        "human production approval",
+        "mobile device verification"
+      ],
       "history": [
         {
           "at": "2026-12-29T17:27:24Z",
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-011-copy-previous-pt"
+        },
+        {
+          "at": "2026-12-29T17:29:16Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Previous PT session copy implemented; preserves exercise order and mixed sets, no historical metadata copied; 130/130 smoke passed"
+        },
+        {
+          "at": "2026-12-29T17:29:16Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
         }
       ]
     }

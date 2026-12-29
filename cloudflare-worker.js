@@ -693,18 +693,24 @@ async function scheduledAutomation(env,scheduledTime) {
 // Same rules as api/records.js buildWorkoutHistory: a day counts when any set
 // is completed; "previous" is the latest completed entry per exercise name
 // strictly before the selected date. Only the routines field is fetched.
-async function buildWorkoutHistory(supaGet,memberId,date,month) {
+async function buildWorkoutHistory(supaGet,memberId,date,month,includePreviousPt=false) {
   const pageSize=1000;
   const prefix='/rest/v1/fit_daily_records?select=record_date,routines:data->routines'+
     '&member_id=eq.'+encodeURIComponent(memberId)+'&record_date=lte.'+date+
     '&order=record_date.desc&limit='+pageSize;
   const days=new Set(),previous={};
+  let previousPt=null;
   for(let offset=0;;offset+=pageSize) {
     if(offset>=10000)throw Error('history pagination limit exceeded');
     const rows=await supaGet(prefix+'&offset='+offset,'history');
     // Rows arrive newest first, so the first hit per name is the latest one.
     for(const row of rows) {
       const day=String(row.record_date||'');
+      // Reuse only the most recent earlier PT diary, in its original order.
+      if(includePreviousPt&&!previousPt&&validDay(day)&&day<date){
+        const pt=(Array.isArray(row.routines)?row.routines:[]).filter(r=>r&&r.routineType!=='homework'&&String(r.name||'').trim());
+        if(pt.length)previousPt={date:day,exercises:pt.map(r=>({name:String(r.name).trim(),groups:routineReference(r,day).groups}))};
+      }
       const done=(Array.isArray(row.routines)?row.routines:[])
         .filter(r=>Array.isArray(r?.completedSets)&&r.completedSets.some(Boolean));
       if(!done.length)continue;
@@ -720,7 +726,7 @@ async function buildWorkoutHistory(supaGet,memberId,date,month) {
     }
     if(rows.length<pageSize)break;
   }
-  return {status:'success',month,days:[...days].sort(),previous};
+  return {status:'success',month,days:[...days].sort(),previous,...(includePreviousPt?{previousPt}:{})};
 }
 // Weekly/monthly reports and strength progress, computed exactly like
 // api/records.js buildMemberInsights from the member's daily records up to
@@ -1710,7 +1716,7 @@ async function handleRecords(request,env,ctx) {
       return json({status:'success',url:url.toString()});
     }
     if(action==='workoutHistory') {
-      const history=await buildWorkoutHistory(supaGet,memberId,date,month);
+      const history=await buildWorkoutHistory(supaGet,memberId,date,month,input.password!==undefined);
       return json(history,200,{
         'Server-Timing':'member;dur='+lookupMs.toFixed(1)+
           ', history;dur='+(performance.now()-start-lookupMs).toFixed(1),
@@ -1899,7 +1905,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', 'e2c4b4656f28b661'],
+  ['/fit-app.js', 'bea47f324d776774'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

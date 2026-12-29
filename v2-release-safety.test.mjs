@@ -1968,3 +1968,36 @@ test('video grant retries transient foreground failure but never loops or retrie
   await assert.rejects(run('grant.promise'),/offline/);
   assert.equal(run('calls'),1);
 });
+
+test('coach can copy the previous PT day in stored order without copying homework or private metadata',async()=>{
+  const mod=new vm.SourceTextModule(workerSource+'\nexport {buildWorkoutHistory};');
+  await mod.link(()=>{});await mod.evaluate();
+  const rows=[
+    {record_date:'2026-12-30',routines:[{name:'오늘 운동',sets:3,reps:12,weight:15}]},
+    {record_date:'2026-12-29',routines:[{name:'숙제',routineType:'homework',sets:2,reps:12,weight:30,completedSets:[true]}]},
+    {record_date:'2026-12-27',routines:[
+      {name:'90/90 호흡',routineType:'pt',sets:2,reps:10,note:'private',videoId:'secret'},
+      {name:'스쿼트',routineType:'pt',setDetails:[{weight:0,reps:10},{weight:40,reps:8},{weight:40,reps:8}],completedSets:[true,true,true]},
+      {name:'개인운동',routineType:'homework',sets:3,reps:10}
+    ]},
+    {record_date:'2026-12-25',routines:[{name:'오래된 운동',sets:3,reps:12,weight:30}]}
+  ];
+  const read=async(path)=>{assert.ok(path.includes('member_id=eq.fixture-id'));return rows;};
+  const coach=await mod.namespace.buildWorkoutHistory(read,'fixture-id','2026-12-30','2026-12',true);
+  const member=await mod.namespace.buildWorkoutHistory(read,'fixture-id','2026-12-30','2026-12');
+  assert.equal(member.previousPt,undefined);
+  assert.equal(coach.previousPt.date,'2026-12-27');
+  assert.deepEqual(JSON.parse(JSON.stringify(coach.previousPt.exercises.map(x=>x.name))),['90/90 호흡','스쿼트']);
+  assert.doesNotMatch(JSON.stringify(coach.previousPt),/private|secret|completedSets|개인운동/);
+  const {previousPtDraft,parseWorkout,quickWorkoutText}=await import('./cloudflare-assets/fit-coach-quick-register.mjs');
+  const draft=previousPtDraft(coach,'2026-12-30');
+  assert.equal(draft.text,'90/90 호흡 10회 2세트\n스쿼트 0kg 10회 1세트 / 40kg 8회 2세트');
+  const edited=draft.text.replace('40kg','45kg');
+  const lesson=parseWorkout(quickWorkoutText(edited,'테스트회원'),new Date(),['테스트회원'],'2026-12-30');
+  assert.equal(lesson.date,'2026-12-30');
+  assert.equal(lesson.exercises[0].sets[0].weightMissing,true);
+  assert.deepEqual(lesson.exercises[1].sets.map(s=>s.weight_kg),[0,45,45]);
+  assert.equal(previousPtDraft(coach,'2026-12-27'),null);
+  assert.equal(previousPtDraft({status:'error'},'2026-12-30'),null);
+  assert.throws(()=>previousPtDraft({status:'success',previousPt:{date:'2026-12-27',exercises:[{name:'스쿼트',groups:[{reps:'',sets:3}]}]}},'2026-12-30'));
+});

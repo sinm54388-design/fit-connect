@@ -1,5 +1,20 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-29T17:29:16Z",
-  "locks": []
+  "updatedAt": "2026-12-29T17:39:22Z",
+  "locks": [
+    {
+      "taskId": "TASK-012",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-012-coach-auth-error",
+      "paths": [
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs"
+      ],
+      "acquiredAt": "2026-12-29T17:39:22Z",
+      "expiresAt": "2026-12-29T19:39:22Z"
+    }
+  ]
 }

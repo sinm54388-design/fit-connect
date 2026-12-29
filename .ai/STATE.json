@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T18:31:53Z",
-  "activeTaskId": null,
-  "currentOwner": null,
-  "branch": "ai/chatgpt-work/task-010-stabilize-startup-under-intermit",
-  "status": "idle",
-  "lastCommitSha": "98791af",
-  "progressSummary": "Production deployment #6 and test-member cloud Chrome playback verified 8/8. Physical iPhone and Android verification remains a separate QA limitation; no claim of real-device success.",
+  "updatedAt": "2026-12-29T17:29:16Z",
+  "activeTaskId": "TASK-011",
+  "currentOwner": "chatgpt-work",
+  "branch": "ai/chatgpt-work/task-011-copy-previous-pt",
+  "status": "handoff_ready",
+  "lastCommitSha": "c183775",
+  "progressSummary": "Previous PT session copy implemented; preserves exercise order and mixed sets, no historical metadata copied; 130/130 smoke passed",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -32,15 +32,19 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "129/129 offline, 6/6 collaboration, both PR CI jobs, central deployment and 12/12 post-deploy checks, 8/8 browser video playback and 8/8 byte-range first-frame decoding"
+    "summary": "130/130 offline smoke; collaboration tests require release of active task lock"
   },
-  "unfinishedItems": [],
-  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
+  "unfinishedItems": [
+    "PR CI",
+    "human production approval",
+    "mobile device verification"
+  ],
+  "nextStep": "Run PR CI and human-approved deployment; verify on test account and physical devices",
   "handoff": {
-    "required": false,
-    "fromAgent": null,
+    "required": true,
+    "fromAgent": "chatgpt-work",
     "toAgent": null,
-    "reason": null,
-    "requestedAt": null
+    "reason": "blocked",
+    "requestedAt": "2026-12-29T17:29:16Z"
   }
 }

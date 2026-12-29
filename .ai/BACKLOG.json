@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T18:31:53Z",
+  "updatedAt": "2026-12-29T17:27:24Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -422,6 +422,32 @@
           "event": "completed",
           "agent": "chatgpt-work",
           "summary": "Production deployment #6 and test-member cloud Chrome playback verified 8/8. Physical iPhone and Android verification remains a separate QA limitation; no claim of real-device success."
+        }
+      ]
+    },
+    {
+      "id": "TASK-011",
+      "title": "Copy previous PT session to editable quick journal",
+      "status": "in_progress",
+      "priority": "medium",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-011-copy-previous-pt",
+      "scopePaths": [
+        "cloudflare-assets/fit-coach-quick-register.mjs",
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [],
+      "history": [
+        {
+          "at": "2026-12-29T17:27:24Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-011-copy-previous-pt"
         }
       ]
     }

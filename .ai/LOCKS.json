@@ -1,5 +1,21 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T18:31:53Z",
-  "locks": []
+  "updatedAt": "2026-12-29T17:27:24Z",
+  "locks": [
+    {
+      "taskId": "TASK-011",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-011-copy-previous-pt",
+      "paths": [
+        "cloudflare-assets/fit-coach-quick-register.mjs",
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs"
+      ],
+      "acquiredAt": "2026-12-29T17:27:24Z",
+      "expiresAt": "2026-12-29T19:27:24Z"
+    }
+  ]
 }

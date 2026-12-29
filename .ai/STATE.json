@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T18:31:53Z",
-  "activeTaskId": null,
-  "currentOwner": null,
-  "branch": "ai/chatgpt-work/task-010-stabilize-startup-under-intermit",
-  "status": "idle",
-  "lastCommitSha": "98791af",
-  "progressSummary": "Production deployment #6 and test-member cloud Chrome playback verified 8/8. Physical iPhone and Android verification remains a separate QA limitation; no claim of real-device success.",
+  "updatedAt": "2026-12-29T17:27:24Z",
+  "activeTaskId": "TASK-011",
+  "currentOwner": "chatgpt-work",
+  "branch": "ai/chatgpt-work/task-011-copy-previous-pt",
+  "status": "in_progress",
+  "lastCommitSha": "88e14d9",
+  "progressSummary": "Claimed TASK-011 (Copy previous PT session to editable quick journal)",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -35,7 +35,7 @@
     "summary": "129/129 offline, 6/6 collaboration, both PR CI jobs, central deployment and 12/12 post-deploy checks, 8/8 browser video playback and 8/8 byte-range first-frame decoding"
   },
   "unfinishedItems": [],
-  "nextStep": "Pick next todo item from .ai/BACKLOG.json",
+  "nextStep": "Implement TASK-011 on branch ai/chatgpt-work/task-011-copy-previous-pt and run checkpoint.",
   "handoff": {
     "required": false,
     "fromAgent": null,

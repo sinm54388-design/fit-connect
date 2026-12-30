@@ -829,11 +829,15 @@ function buildMemberInsights(rows,date) {
       const previous=exerciseLibrary.get(key);
       const reference=d<date?routineReference(r,d):null;
       const lastPtRecord=reference?.type==='pt'?reference:previous?.lastPtRecord||null;
+      // A previous PT cue is independently date-scoped; a later personal note
+      // or future diary must never be presented as the coach's previous cue.
+      const cue=String(r.note||'').trim().slice(0,1000);
+      const lastPtCue=r.routineType!=='homework'&&d<date&&cue?{date:d,note:cue}:previous?.lastPtCue||null;
       // Prefer the last personal workout with a completed set over an uncompleted assignment.
       const oldHomework=previous?.lastHomeworkRecord||null;
       const lastHomeworkRecord=reference?.type==='homework'&&(reference.completed>0||!(oldHomework?.completed>0))?reference:oldHomework;
       exerciseLibrary.set(key,{
-        name,lastDate:d,lastPtRecord,lastHomeworkRecord,lastPtDate:r.routineType!=='homework'?d:(previous?.lastPtDate||''),lastWeight:weight||'',
+        name,lastDate:d,lastPtRecord,lastPtCue,lastHomeworkRecord,lastPtDate:r.routineType!=='homework'?d:(previous?.lastPtDate||''),lastWeight:weight||'',
         lastReps:Number.isFinite(reps)&&reps>0?reps:'',
         bestWeight:Math.max(weight,previous?.bestWeight||0)||'',
         note:String(r.note||'').trim().slice(0,1000)||previous?.note||'',
@@ -1926,7 +1930,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', 'b8abc4a260b23b12'],
+  ['/fit-app.js', '90e203e44a650c15'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

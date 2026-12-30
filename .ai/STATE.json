@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T02:52:40Z",
-  "activeTaskId": "TASK-016",
+  "updatedAt": "2026-12-30T09:49:59Z",
+  "activeTaskId": "TASK-017",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-016-contextual-workout-points",
-  "status": "handoff_ready",
-  "lastCommitSha": "31bbd49",
-  "progressSummary": "Contextual workout guidance; current and historical exact-match cues take priority; date-only generic schedule replaced; no design or member data edits",
+  "branch": "ai/chatgpt-work/task-017-daily-workout-guidance",
+  "status": "in_progress",
+  "lastCommitSha": "1e2b713",
+  "progressSummary": "Claimed TASK-017 (Daily non-repeating member workout guidance)",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -39,12 +39,12 @@
     "Owner approval for production deploy",
     "Post-deploy member screen verification"
   ],
-  "nextStep": "Verify PR CI and request production approval",
+  "nextStep": "Implement TASK-017 on branch ai/chatgpt-work/task-017-daily-workout-guidance and run checkpoint.",
   "handoff": {
-    "required": true,
-    "fromAgent": "chatgpt-work",
+    "required": false,
+    "fromAgent": null,
     "toAgent": null,
-    "reason": "blocked",
-    "requestedAt": "2026-12-30T02:52:40Z"
+    "reason": null,
+    "requestedAt": null
   }
 }

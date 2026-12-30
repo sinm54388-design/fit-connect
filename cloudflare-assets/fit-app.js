@@ -1744,11 +1744,18 @@
     function loadMemberVideos(auth, token) {
       const version = memberVideoVersion;
       const cached = memberVideoRequest;
-      if (cached?.member === auth.member && cached.token === token && cached.version === version &&
-          Date.now() < cached.expires) return cached.promise;
-      const request = { member: auth.member, token, version, expires: Date.now() + 15000 };
-      request.promise = postRecords({ ...auth, action: 'directVideoList' }).then(result => {
+      if (cached?.member === auth.member && cached.token === token && cached.session === auth.session &&
+          cached.version === version && Date.now() < cached.expires) return cached.promise;
+      const request = { member: auth.member, token, session: auth.session, version, expires: Date.now() + 15000 };
+      request.promise = postRecords({ ...auth, action: 'directVideoList', playbackHints: true }).then(result => {
         if (!Array.isArray(result?.videos)) throw Error('영상 목록 조회 실패');
+        // Keep signed URLs separate from the video list and all persistent
+        // member data. A stale response cannot prime another member/session.
+        if (memberVideoRequest === request && memberVideoVersion === version &&
+            state.appMode === 'member' && state.memberName === auth.member &&
+            state.token === token && state.session === auth.session && auth.session) {
+          primeMemberVideoGrants(result.playbackHints, result.videos, auth);
+        }
         return result.videos;
       }).catch(error => {
         if (memberVideoRequest === request) memberVideoRequest = null;
@@ -1934,6 +1941,23 @@
     }
 
     const videoPlayUrlCache = new Map();
+    function primeMemberVideoGrants(hints, videos, auth) {
+      if (!Array.isArray(hints)) return;
+      const allowed = new Set(videos.map(video => video.id));
+      for (const hint of hints.slice(0, 12)) {
+        if (!allowed.has(hint?.id) || !String(hint.id).startsWith('direct:')) continue;
+        let url;
+        try { url = new URL(hint.url); } catch { continue; }
+        if (url.origin !== location.origin || url.pathname !== '/api/media' ||
+            !url.searchParams.get('grant') || url.username || url.password) continue;
+        const previous = videoPlayUrlCache.get(hint.id);
+        if (previous?.member === auth.member && previous.scope === 'member' &&
+            previous.credential === auth.session && Date.now() - previous.ts < 240000) continue;
+        if (previous?.objectUrl) URL.revokeObjectURL(previous.objectUrl);
+        videoPlayUrlCache.set(hint.id, { member: auth.member, scope: 'member',
+          credential: auth.session, date: auth.date, ts: Date.now(), promise: Promise.resolve(url.href) });
+      }
+    }
     let videoWarmTimer;
     function warmVideoButton(button) {
       if (!state.isLive || state.appMode !== 'member' || !state.session) return;
@@ -4229,18 +4253,31 @@
           if (!video) return;
           const current = () => active() && generation === attempt && video.isConnected;
           const retry = () => { if (current()) void failure(); };
+          // A slow but progressing initial download should not be discarded
+          // at eight seconds. Recover after eight seconds of inactivity, with
+          // a hard limit per attempt so a trickling response cannot hang.
+          let starting = video.readyState < 2;
+          const startupDeadline = Date.now() + 30000;
+          const watchStartup = () => {
+            if (!current() || !starting) return;
+            clear();
+            timer = setTimeout(retry, Math.max(0, Math.min(8000, startupDeadline - Date.now())));
+          };
+          const clearCurrent = () => { if (current()) { starting = false; clear(); } };
           video.addEventListener('error', retry, { once: true });
-          const clearCurrent = () => { if (current()) clear(); };
+          video.addEventListener('loadedmetadata', () => { if (starting) watchStartup(); }, { once: true });
+          video.addEventListener('progress', () => { if (starting) watchStartup(); });
           video.addEventListener('loadeddata', clearCurrent, { once: true });
           video.addEventListener('playing', clearCurrent);
           video.addEventListener('waiting', () => {
             if (!current()) return;
+            if (starting) return; // only real download progress renews the startup timeout
             clear(); if (!video.paused) timer = setTimeout(retry, 8000);
           });
           video.addEventListener('pause', () => { if (video.readyState >= 2) clearCurrent(); });
           video.addEventListener('ended', clearCurrent);
           if (video.error) retry();
-          else if (video.readyState < 2) timer = setTimeout(retry, 8000);
+          else if (starting) watchStartup();
         } catch {
           // Direct grant reads already get one bounded foreground retry.
           // A failing grant must not cascade into another automatic attempt.

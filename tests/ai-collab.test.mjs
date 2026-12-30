@@ -17,11 +17,22 @@ function runCli(args, cwd) {
   });
 }
 
-function makeTempWorkspace() {
+function makeTempWorkspace(sourceRoot = REPO_ROOT) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fit-ai-collab-'));
-  fs.cpSync(path.join(REPO_ROOT, '.ai'), path.join(tmp, '.ai'), { recursive: true });
-  fs.cpSync(path.join(REPO_ROOT, '.github'), path.join(tmp, '.github'), { recursive: true });
-  return tmp;
+  try {
+    fs.cpSync(path.join(sourceRoot, '.ai'), path.join(tmp, '.ai'), { recursive: true });
+    fs.cpSync(path.join(sourceRoot, '.github'), path.join(tmp, '.github'), { recursive: true });
+    // Simulations must create their own leases. Never inherit or clear live
+    // task locks; reset only the copied registry in this temporary directory.
+    const lockFile = path.join(tmp, '.ai', 'LOCKS.json');
+    const locks = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+    locks.locks = [];
+    fs.writeFileSync(lockFile, JSON.stringify(locks, null, 2) + '\n');
+    return tmp;
+  } catch (error) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 test('1. Repository .ai state, agent registry, and automation deduplication validate cleanly', () => {
@@ -170,5 +181,36 @@ test('6. Security & automation deduplication: no AI has deploy rights and no wor
   for (const file of fs.readdirSync(wfDir)) {
     const text = fs.readFileSync(path.join(wfDir, file), 'utf8');
     assert.ok(!text.includes("cron: '0 3 * * *'") && !text.includes('cron: "0 3 * * *"'), `${file} must not duplicate Cloudflare Worker cron`);
+  }
+});
+
+
+test('7. Simulation fixtures isolate existing active locks without weakening real conflict checks', () => {
+  const source = makeTempWorkspace();
+  let simulation;
+  try {
+    const paths = 'cloudflare-assets/index.html,cloudflare-worker.js';
+    runCli(['claim', '--agent', 'chatgpt-work', '--task', 'TASK-011', '--paths', paths], source);
+    const lockFile = path.join(source, '.ai', 'LOCKS.json');
+    const originalLocks = fs.readFileSync(lockFile, 'utf8');
+
+    // The source lease is active and the real CLI still rejects an overlap.
+    assert.throws(() => {
+      runCli(['claim', '--agent', 'chatgpt-work', '--task', 'TASK-001', '--paths', paths], source);
+    }, /LOCK_CONFLICT/);
+
+    simulation = makeTempWorkspace(source);
+    const fixtureLocks = JSON.parse(fs.readFileSync(path.join(simulation, '.ai', 'LOCKS.json'), 'utf8'));
+    assert.deepEqual(fixtureLocks.locks, []);
+    assert.equal(fixtureLocks.schemaVersion, JSON.parse(originalLocks).schemaVersion);
+    const claimed = JSON.parse(runCli(['claim', '--agent', 'chatgpt-work', '--task', 'TASK-001', '--paths', paths], simulation));
+    assert.equal(claimed.ok, true);
+    assert.throws(() => {
+      runCli(['claim', '--agent', 'gemini-pro', '--task', 'TASK-002', '--paths', 'cloudflare-worker.js'], simulation);
+    }, /LOCK_CONFLICT/);
+    assert.equal(fs.readFileSync(lockFile, 'utf8'), originalLocks);
+  } finally {
+    if (simulation) fs.rmSync(simulation, { recursive: true, force: true });
+    fs.rmSync(source, { recursive: true, force: true });
   }
 });

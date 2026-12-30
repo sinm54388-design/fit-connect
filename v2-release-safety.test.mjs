@@ -1262,15 +1262,15 @@ test('contextual workout points match recorded exercises and rotate without a ca
   const days=Array.from({length:4},(_,i)=>new Date(Date.UTC(2026,11,23+i)).toISOString().slice(0,10));
   const multi=days.map(d=>point(d,[{name:'스쿼트'},{name:'벤치프레스'}]).note);
   assert.equal(new Set(multi).size,4);
-  assert.ok(point('2028-01-01',[{name:'벤치프레스'}]).note);
-  const fallback=Array.from({length:24},(_,i)=>point(new Date(Date.UTC(2027,0,1+i)).toISOString().slice(0,10),[{name:'미등록'}]).note);
+  assert.equal(point('2028-01-01',[{name:'벤치프레스'}]).kind,'pending');
+  const fallback=Array.from({length:24},(_,i)=>point(new Date(Date.UTC(2026,9,1+i)).toISOString().slice(0,10),[{name:'미등록'}]).note);
   assert.equal(new Set(fallback).size,24);
 });
 
-test('automatic workout guidance is different across every rolling 31-day window, including changing records', () => {
+test('historical automatic workout guidance retains the former rolling window, including changing records', () => {
   const run=app(async()=>Response.json({}));
   const point=(date,routines,insights={})=>JSON.parse(run('JSON.stringify(getDailyWorkoutPoint('+JSON.stringify(date)+','+JSON.stringify({routines})+','+JSON.stringify(insights)+'))'));
-  const dateAt=i=>new Date(Date.UTC(2026,11,1+i)).toISOString().slice(0,10);
+  const dateAt=i=>new Date(Date.UTC(2026,7,1+i)).toISOString().slice(0,10);
   const scenarios=[
     ()=>[{name:'스쿼트'}],
     ()=>[{name:'업라이트로우'}],
@@ -1282,7 +1282,7 @@ test('automatic workout guidance is different across every rolling 31-day window
     const points=Array.from({length:100},(_,i)=>point(dateAt(i),scenario(i)).homeNote);
     for(let i=30;i<points.length;i++)assert.equal(new Set(points.slice(i-30,i+1)).size,31);
   }
-  const previous={name:'스쿼트',lastPtCue:{date:'2026-11-29',note:'직접 입력한 기존 큐'}};
+  const previous={name:'스쿼트',lastPtCue:{date:'2026-07-29',note:'직접 입력한 기존 큐'}};
   const prior=Array.from({length:32},(_,i)=>point(dateAt(i),[{name:'스쿼트'}],{scheduleAsOf:dateAt(i),exerciseLibrary:[previous]}));
   assert.equal(new Set(prior.map(p=>p.homeNote)).size,32);
   for(const p of prior){assert.equal(p.kind,'history');assert.match(p.note,/직접 입력한 기존 큐/);}
@@ -1302,7 +1302,7 @@ test('empty diaries review only date-scoped recent prior PT or completed persona
     {name:'레그프레스',lastPtRecord:{date:'2026-12-31',type:'pt'}},
     {name:'숄더프레스',lastPtRecord:{date:'2026-11-01',type:'pt'}}
   ];
-  const insights={scheduleAsOf:date,exerciseLibrary:history};
+  const insights={scheduleAsOf:date,exerciseLibrary:history,dailyCoaching:{date,title:'관절의 지렛대와 저항',body:'관절에서 저항까지 거리가 달라지면 같은 무게에서도 필요한 힘이 달라져요. 가벼운 무게로 움직임을 비교해요.'}};
   const review=point([],insights);
   assert.equal(review.homeTopic,'최근 운동 복습 · 자동 가이드');
   assert.match(review.note,/지난 12\/28 기록 복습 · 벤치프레스/);
@@ -1311,8 +1311,22 @@ test('empty diaries review only date-scoped recent prior PT or completed persona
   assert.match(pt.note,/지난 12\/20 기록 복습 · 스쿼트/);
   assert.doesNotMatch(point([],{...insights,scheduleAsOf:'2026-12-29'}).note,/기록 복습/);
   assert.doesNotMatch(point([],{...insights,exerciseLibrary:history.slice(2)}).note,/기록 복습/);
-  assert.match(point([{name:'레그프레스'}],insights).note,/^레그프레스:/);
+  assert.match(point([{name:'레그프레스'}],insights).note,/기록 운동 체크 · 레그프레스:/);
   assert.equal(point([{name:'미등록 종목'}],insights).kind,'general');
+});
+
+test('new editions display only an exact-date published topic and never rotate old automatic content', ()=>{
+  const run=app(async()=>Response.json({}));
+  const point=(date,routines,insights={})=>JSON.parse(run('JSON.stringify(getDailyWorkoutPoint('+JSON.stringify(date)+','+JSON.stringify({routines})+','+JSON.stringify(insights)+'))'));
+  const date='2026-12-30',topic={date,title:'관절의 지렛대와 저항',body:'관절에서 저항까지 거리가 달라지면 같은 무게에서도 필요한 힘이 달라져요. 가벼운 무게로 움직임을 비교해요.'};
+  const published={scheduleAsOf:date,dailyCoaching:topic};
+  assert.match(point(date,[{name:'스쿼트'}],published).note,/오늘의 새 주제 · 관절의 지렛대와 저항.*기록 운동 체크 · 스쿼트:/);
+  assert.equal(point(date,[],published).note,topic.title+': '+topic.body);
+  assert.equal(point(date,[],{...published,scheduleAsOf:'2026-12-29'}).kind,'pending');
+  assert.equal(point('2027-01-31',[{name:'스쿼트'}],published).kind,'pending');
+  assert.equal(point(date,[{name:'스쿼트'}]).kind,'pending');
+  assert.equal(point(date,[{name:'스쿼트',note:'직접 입력한 문구'}],published).note,'스쿼트 · 직접 입력한 문구');
+  assert.equal(point(date,[{name:'스쿼트'}],{scheduleAsOf:date,exerciseLibrary:[{name:'스쿼트',lastPtCue:{date:'2026-12-28',note:'직접 작성한 지난 큐'}}]}).kind,'history');
 });
 
 test('current and prior PT cues take priority with exact aliases and date guards', () => {

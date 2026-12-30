@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T10:59:39Z",
+  "updatedAt": "2026-12-30T11:05:58Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -663,13 +663,23 @@
         ".ai/AUTOMATION_REGISTRY.json"
       ],
       "acceptanceCriteria": [],
-      "unfinishedItems": [],
+      "unfinishedItems": [
+        "Remote CI",
+        "Owner production approval",
+        "Live Workers AI generation and member screen verification"
+      ],
       "history": [
         {
           "at": "2026-12-30T10:59:39Z",
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching"
+        },
+        {
+          "at": "2026-12-30T11:05:58Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Fresh date-specific AI coaching with persistent R2 archive, atomic claims, exact/fuzzy/semantic dedup, bounded retries, daily cron prepublication, fail-closed; member-specific context without member data in AI; no styles or DB changes"
         }
       ]
     }

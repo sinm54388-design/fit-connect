@@ -385,11 +385,19 @@
       const day = WORKOUT_POINT_WEEKDAYS[new Date(date).getUTCDay()];
       const choose = (items, offset = 0) => items[((dayIndex + offset) % items.length + items.length) % items.length];
       const selectedDate = new Date(date).toISOString().slice(0,10);
-      // Each calendar day has its own substantive general focus in a 32-day
-      // cycle. It is part of every automatic workout message, even if the
-      // exercise set changes. No browser history, writes, or extra API calls.
-      const dailyFocus = choose(GENERAL_WORKOUT_POINTS);
-      const withDailyFocus = note => note + ' 오늘의 자동 체크: ' + dailyFocus;
+      // Historical dates retain their old display. New dates only use the
+      // server's reviewed, permanently archived topic for that exact day.
+      const freshEdition = selectedDate >= '2026-12-30';
+      const published = insights?.scheduleAsOf === selectedDate ? insights.dailyCoaching : null;
+      const dailyFocus = freshEdition
+        ? (published?.date === selectedDate && typeof published.title === 'string' && typeof published.body === 'string' &&
+           published.title.trim() && published.body.trim() && isSelfDirectedMemberTip(published.body)
+          ? published.title.trim() + ': ' + published.body.trim() : '')
+        : choose(GENERAL_WORKOUT_POINTS);
+      const withDailyFocus = (note, coachAuthored = false) => !dailyFocus ? note
+        : freshEdition ? (coachAuthored ? note + ' 오늘의 새 주제 · ' + dailyFocus
+          : '오늘의 새 주제 · ' + dailyFocus + ' 기록 운동 체크 · ' + note)
+        : note + ' 오늘의 자동 체크: ' + dailyFocus;
       const history = insights?.scheduleAsOf === selectedDate && Array.isArray(insights.exerciseLibrary)
         ? insights.exerciseLibrary : [];
       const nameKey = name => String(name || '').normalize('NFKC').toLowerCase().replace(/[\s_\-()[\]]/g, '');
@@ -420,9 +428,10 @@
           const prior = history.filter(h => memberVideoExerciseKey(h?.name) === key)
             .map(h => h.lastPtCue).filter(c => c && /^\d{4}-\d{2}-\d{2}$/.test(c.date) && c.date < selectedDate && String(c.note || '').trim())
             .sort((a,b) => b.date.localeCompare(a.date))[0];
-          if (prior) return point(withDailyFocus(String(r.name).trim() + ' · 지난 ' + prior.date.slice(5).replace('-', '/') + ' PT: ' + String(prior.note).trim()), '지난 PT 핵심 큐잉', 'history');
+          if (prior) return point(withDailyFocus(String(r.name).trim() + ' · 지난 ' + prior.date.slice(5).replace('-', '/') + ' PT: ' + String(prior.note).trim(), true), '지난 PT 핵심 큐잉', 'history');
         }
       }
+      if (freshEdition && !dailyFocus) return point('오늘의 새로운 운동 가이드를 준비 중이에요.', '운동 포인트', 'pending');
       const matched = [];
       const seen = new Set();
       for (const r of ordered) {
@@ -464,7 +473,7 @@
       const note = dailyFocus;
       // Only a genuinely empty diary can alternate with existing lifestyle tips.
       // Never substitute a diet tip or an unrelated exercise for a logged routine.
-      if (!routines.length && dayIndex % 2 === 0) {
+      if (!freshEdition && !routines.length && dayIndex % 2 === 0) {
         const habit = MEMBER_HOME_HABIT_TIPS[((Math.floor(dayIndex / 2) % MEMBER_HOME_HABIT_TIPS.length) + MEMBER_HOME_HABIT_TIPS.length) % MEMBER_HOME_HABIT_TIPS.length];
         if (isSelfDirectedMemberTip(habit)) return { day, note, homeNote: habit, homeTopic: '생활 습관 팁 · 자동 가이드', kind: 'habit' };
       }

@@ -385,3 +385,111 @@ test('live quick registration keeps previous values reference-only until explici
   assert.ok(open>=0);
   assert.match(appSource.slice(open,open+220),/background:true,autoHistory:false/);
 });
+
+function dailyCoachFixture(responses=[]) {
+  const items=new Map(),calls=[];
+  let sequence=0;
+  const bucket={
+    async get(key){const item=items.get(key);return item?{etag:item.etag,text:async()=>item.value}:null;},
+    async put(key,value,opts={}){
+      const prior=items.get(key),condition=opts.onlyIf;
+      if(condition?.etagMatches&&prior?.etag!==condition.etagMatches)return null;
+      if(condition?.etagDoesNotMatch==='*'&&prior)return null;
+      const item={etag:String(++sequence),value};items.set(key,item);return {etag:item.etag};
+    }
+  };
+  const ctx=vm.createContext({crypto});
+  const slice=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
+  vm.runInContext(slice('function shiftDay(', '// Read-only trainer dashboard')+
+    slice("const DAILY_COACH_START=", 'function automationOverview('),ctx);
+  const env={FIT_MEDIA:bucket,AI:{run:async(model,payload)=>{
+    calls.push({model,payload});if(!responses.length)throw Error('model unavailable');
+    const response=responses.shift();if(response instanceof Error)throw response;
+    return {response:JSON.stringify(response)};
+  }}};
+  const run=(date,now)=>ctx.ensureDailyCoach(env,date,now);
+  return {ctx,env,items,calls,run,responses};
+}
+const day1='2026-12-30',day2='2026-12-31',day3='2027-01-01';
+const t1=Date.parse(day1+'T03:00:00Z'),t2=Date.parse(day2+'T03:00:00Z');
+const topic1={topicKey:'resistance-moment-arm-change',title:'저항의 거리와 관절 토크',body:'관절에서 저항의 작용선까지 수직 거리가 길어지면 필요한 회전 힘이 커질 수 있어요. 가벼운 중량에서 각도에 따른 부담을 비교해 보세요.'};
+const topic2={topicKey:'eccentric-muscle-force-control',title:'근육이 길어질 때의 힘 조절',body:'근육은 길어지면서도 힘을 낼 수 있어요. 중량이 내려가는 동안 속도가 갑자기 빨라지지 않는지 확인하고 편안한 범위에서 제어해 보세요.'};
+const topic3={topicKey:'motor-learning-external-focus',title:'외부 목표로 움직임을 익히기',body:'움직임을 배울 때 몸의 모든 부분을 동시에 의식할 필요는 없어요. 가벼운 연습에서 손잡이가 향할 목표를 정해 움직임을 비교해 보세요.'};
+test('daily editorial archive publishes once per date; next day rejects reused concept and generates a new reviewed topic',async()=>{
+  const f=dailyCoachFixture([topic1,{accept:true},topic1,topic2,{accept:true}]);
+  const [a,b]=await Promise.all([f.run(day1,t1),f.run(day1,t1)]);
+  assert.equal([a,b].filter(Boolean).length,1);
+  assert.equal(f.calls.length,2);
+  assert.equal((await f.run(day1,t1)).topicKey,topic1.topicKey);
+  assert.equal(f.calls.length,2);
+  const next=await f.run(day2,t1);
+  assert.equal(next.topicKey,topic2.topicKey);
+  assert.equal(f.calls.length,5);
+  assert.match(f.calls[2].payload.prompt,/resistance-moment-arm-change/);
+  assert.match(f.calls[4].payload.prompt,/저항의 거리와 관절 토크/);
+  const archive=JSON.parse(f.items.get('internal/daily-coaching/archive-v1.json').value);
+  assert.equal(archive.entries.length,2);
+  assert.equal(archive.lease,null);
+  assert.equal(archive.entries[0].date,day1);
+  assert.ok(f.items.has('internal/daily-coaching/days/'+day2+'.json'));
+  assert.ok(f.calls.every(c=>!c.payload.prompt.includes('PRIVATE NAME')));
+});
+test('failed or rejected daily content never publishes or falls back, and retries remain bounded',async()=>{
+  const f=dailyCoachFixture([topic1,{accept:false},{...topic1,body:'<script>bad</script>'},topic2,{accept:true}]);
+  assert.equal(await f.run(day1,t1),null);
+  assert.equal(f.calls.length,3);
+  assert.equal(await f.run(day1,t1+1000),null);
+  assert.equal(f.calls.length,3);
+  assert.equal((await f.run(day1,t1+21*60000)).topicKey,topic2.topicKey);
+  assert.equal(f.calls.length,5);
+  assert.equal(await f.run('2027-01-10',t1),null);
+  assert.equal(await f.run('2026-12-29',t1),null);
+  const broken=dailyCoachFixture([]);
+  for(let i=0;i<5;i++)await broken.run(day1,t1+i*21*60000);
+  assert.equal(broken.calls.length,6);
+  assert.equal(broken.items.has('internal/daily-coaching/days/'+day1+'.json'),false);
+});
+test('semantic reviewer rejects rephrased concepts; archive and missing projection recovery preserve prior publication',async()=>{
+  const f=dailyCoachFixture([topic1,{accept:true},{...topic2,title:'관절 각도에 따른 부담의 변화'}, {accept:false},topic3,{accept:true}]);
+  await f.run(day1,t1);
+  f.items.delete('internal/daily-coaching/days/'+day1+'.json');
+  assert.equal((await f.run(day1,t1)).topicKey,topic1.topicKey);
+  assert.equal(f.calls.length,2);
+  assert.equal((await f.run(day2,t1)).topicKey,topic3.topicKey);
+  const archive=JSON.parse(f.items.get('internal/daily-coaching/archive-v1.json').value);
+  assert.deepEqual(archive.entries.map(e=>e.topicKey),[topic1.topicKey,topic3.topicKey]);
+  f.items.set('internal/daily-coaching/archive-v1.json',{etag:'x',value:'broken'});
+  await assert.rejects(f.run(day3,t2));
+  assert.equal(JSON.parse(f.items.get('internal/daily-coaching/days/'+day1+'.json').value).topicKey,topic1.topicKey);
+});
+
+test('existing daily cron prepares tomorrow before midnight and exposes failed editorial jobs',async()=>{
+  const f=dailyCoachFixture([topic1,{accept:true},topic2,{accept:true}]);
+  await f.ctx.dailyCoachScheduled(f.env,t1,t1);
+  assert.equal(f.calls.length,4);
+  assert.ok(f.items.has('internal/daily-coaching/days/'+day1+'.json'));
+  assert.ok(f.items.has('internal/daily-coaching/days/'+day2+'.json'));
+  await f.ctx.dailyCoachScheduled(f.env,t1,t1);
+  assert.equal(f.calls.length,4);
+  const failed=dailyCoachFixture([]);
+  await assert.rejects(failed.ctx.dailyCoachScheduled(failed.env,t1,t1),/publication pending/);
+  assert.equal(failed.items.has('internal/daily-coaching/days/'+day2+'.json'),false);
+});
+
+test('a concept from a year ago is still rejected; all 365 archive entries remain in the review',async()=>{
+  const f=dailyCoachFixture([topic1,topic2,{accept:true}]);
+  // Synthetic archive fixtures are deliberately distinct test IDs, not real articles.
+  const entries=Array.from({length:365},(_,i)=>{
+    const date=new Date(Date.UTC(2026,11,30+i)).toISOString().slice(0,10);
+    return i===0?{date,...topic1}:{date,topicKey:'fixture-archive-'+i,title:'검증용 보관 이력 번호 '+i,body:'이 문장은 실제 발행 내용이 아닌 자동 검증을 위한 임시 테스트 기록입니다. 기록 번호를 확인하는 데 사용합니다. '+i};
+  });
+  f.items.set('internal/daily-coaching/archive-v1.json',{etag:'seed',value:JSON.stringify({version:1,entries,attempts:{},lease:null})});
+  const date='2027-12-30',now=Date.parse(date+'T03:00:00Z');
+  assert.equal((await f.run(date,now)).topicKey,topic2.topicKey);
+  assert.equal(f.calls.length,3);
+  assert.match(f.calls[0].payload.prompt,/resistance-moment-arm-change/);
+  assert.match(f.calls[2].payload.prompt,/fixture-archive-364/);
+  const archive=JSON.parse(f.items.get('internal/daily-coaching/archive-v1.json').value);
+  assert.equal(archive.entries.length,366);
+  assert.equal(archive.entries[0].topicKey,topic1.topicKey);
+});

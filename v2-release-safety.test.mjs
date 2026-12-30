@@ -1267,6 +1267,54 @@ test('contextual workout points match recorded exercises and rotate without a ca
   assert.equal(new Set(fallback).size,24);
 });
 
+test('automatic workout guidance is different across every rolling 31-day window, including changing records', () => {
+  const run=app(async()=>Response.json({}));
+  const point=(date,routines,insights={})=>JSON.parse(run('JSON.stringify(getDailyWorkoutPoint('+JSON.stringify(date)+','+JSON.stringify({routines})+','+JSON.stringify(insights)+'))'));
+  const dateAt=i=>new Date(Date.UTC(2026,11,1+i)).toISOString().slice(0,10);
+  const scenarios=[
+    ()=>[{name:'스쿼트'}],
+    ()=>[{name:'업라이트로우'}],
+    ()=>[{name:'미등록 종목 2'}],
+    ()=>[],
+    i=>i%3===0?[]:i%3===1?[{name:'스쿼트'},{name:'벤치프레스'}]:[{name:'레그프레스'}]
+  ];
+  for(const scenario of scenarios){
+    const points=Array.from({length:100},(_,i)=>point(dateAt(i),scenario(i)).homeNote);
+    for(let i=30;i<points.length;i++)assert.equal(new Set(points.slice(i-30,i+1)).size,31);
+  }
+  const previous={name:'스쿼트',lastPtCue:{date:'2026-11-29',note:'직접 입력한 기존 큐'}};
+  const prior=Array.from({length:32},(_,i)=>point(dateAt(i),[{name:'스쿼트'}],{scheduleAsOf:dateAt(i),exerciseLibrary:[previous]}));
+  assert.equal(new Set(prior.map(p=>p.homeNote)).size,32);
+  for(const p of prior){assert.equal(p.kind,'history');assert.match(p.note,/직접 입력한 기존 큐/);}
+  const manual=point(dateAt(0),[{name:'스쿼트',note:'오늘 직접 작성한 큐'}]);
+  assert.equal(manual.note,'스쿼트 · 오늘 직접 작성한 큐');
+  assert.equal(manual.kind,'manual');
+});
+
+test('empty diaries review only date-scoped recent prior PT or completed personal records', ()=>{
+  const run=app(async()=>Response.json({}));
+  const date='2026-12-30';
+  const point=(routines,insights)=>JSON.parse(run('JSON.stringify(getDailyWorkoutPoint('+JSON.stringify(date)+','+JSON.stringify({routines})+','+JSON.stringify(insights)+'))'));
+  const history=[
+    {name:'스쿼트',lastPtRecord:{date:'2026-12-20',type:'pt'}},
+    {name:'벤치프레스',lastHomeworkRecord:{date:'2026-12-28',type:'homework',completed:2}},
+    {name:'데드리프트',lastHomeworkRecord:{date:'2026-12-29',type:'homework',completed:0}},
+    {name:'레그프레스',lastPtRecord:{date:'2026-12-31',type:'pt'}},
+    {name:'숄더프레스',lastPtRecord:{date:'2026-11-01',type:'pt'}}
+  ];
+  const insights={scheduleAsOf:date,exerciseLibrary:history};
+  const review=point([],insights);
+  assert.equal(review.homeTopic,'최근 운동 복습 · 자동 가이드');
+  assert.match(review.note,/지난 12\/28 기록 복습 · 벤치프레스/);
+  assert.doesNotMatch(review.note,/데드리프트|레그프레스|숄더프레스/);
+  const pt=point([],{...insights,exerciseLibrary:[history[0]]});
+  assert.match(pt.note,/지난 12\/20 기록 복습 · 스쿼트/);
+  assert.doesNotMatch(point([],{...insights,scheduleAsOf:'2026-12-29'}).note,/기록 복습/);
+  assert.doesNotMatch(point([],{...insights,exerciseLibrary:history.slice(2)}).note,/기록 복습/);
+  assert.match(point([{name:'레그프레스'}],insights).note,/^레그프레스:/);
+  assert.equal(point([{name:'미등록 종목'}],insights).kind,'general');
+});
+
 test('current and prior PT cues take priority with exact aliases and date guards', () => {
   const run=app(async()=>Response.json({}));
   const point=(routines,insights={})=>JSON.parse(run('JSON.stringify(getDailyWorkoutPoint("2026-12-23",'+JSON.stringify({routines})+','+JSON.stringify(insights)+'))'));

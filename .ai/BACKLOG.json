@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:49:59Z",
+  "updatedAt": "2026-12-30T09:52:15Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -619,13 +619,23 @@
         "v2-release-safety.test.mjs"
       ],
       "acceptanceCriteria": [],
-      "unfinishedItems": [],
+      "unfinishedItems": [
+        "Remote CI",
+        "Owner production approval",
+        "Live member verification"
+      ],
       "history": [
         {
           "at": "2026-12-30T09:49:59Z",
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-017-daily-workout-guidance"
+        },
+        {
+          "at": "2026-12-30T09:52:15Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Daily 32-slot contextual guidance with 30-day dedup across routine changes, recent PT/completed personal review, coach notes retained; no UI, DB, or new API changes"
         }
       ]
     }

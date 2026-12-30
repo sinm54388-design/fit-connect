@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-29T17:29:16Z",
+  "updatedAt": "2026-12-30T01:42:31Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -465,6 +465,32 @@
           "agent": "chatgpt-work",
           "reason": "blocked",
           "to": "any"
+        }
+      ]
+    },
+    {
+      "id": "TASK-013",
+      "title": "Reduce cold video startup by batching scoped R2 grants",
+      "status": "in_progress",
+      "priority": "high",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-013-video-list-grants",
+      "scopePaths": [
+        "cloudflare-worker.js",
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "r2-media.test.mjs",
+        "v2-release-safety.test.mjs"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [],
+      "history": [
+        {
+          "at": "2026-12-30T01:42:31Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-013-video-list-grants"
         }
       ]
     }

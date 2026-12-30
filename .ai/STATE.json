@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-29T17:29:16Z",
-  "activeTaskId": "TASK-011",
+  "updatedAt": "2026-12-30T01:42:31Z",
+  "activeTaskId": "TASK-013",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-011-copy-previous-pt",
-  "status": "handoff_ready",
-  "lastCommitSha": "c183775",
-  "progressSummary": "Previous PT session copy implemented; preserves exercise order and mixed sets, no historical metadata copied; 130/130 smoke passed",
+  "branch": "ai/chatgpt-work/task-013-video-list-grants",
+  "status": "in_progress",
+  "lastCommitSha": "fd20c56",
+  "progressSummary": "Claimed TASK-013 (Reduce cold video startup by batching scoped R2 grants)",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -39,12 +39,12 @@
     "human production approval",
     "mobile device verification"
   ],
-  "nextStep": "Run PR CI and human-approved deployment; verify on test account and physical devices",
+  "nextStep": "Implement TASK-013 on branch ai/chatgpt-work/task-013-video-list-grants and run checkpoint.",
   "handoff": {
-    "required": true,
-    "fromAgent": "chatgpt-work",
+    "required": false,
+    "fromAgent": null,
     "toAgent": null,
-    "reason": "blocked",
-    "requestedAt": "2026-12-29T17:29:16Z"
+    "reason": null,
+    "requestedAt": null
   }
 }

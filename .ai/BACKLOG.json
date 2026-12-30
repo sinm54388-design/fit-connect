@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:52:51Z",
+  "updatedAt": "2026-12-30T11:06:36Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -639,6 +639,50 @@
         },
         {
           "at": "2026-12-30T09:52:51Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
+        }
+      ]
+    },
+    {
+      "id": "TASK-018",
+      "title": "Publish fresh daily coaching with permanent topic history",
+      "status": "handoff_ready",
+      "priority": "medium",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching",
+      "scopePaths": [
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs",
+        "coach-automation.test.mjs",
+        ".ai/AUTOMATION_REGISTRY.json"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [
+        "Remote CI",
+        "Owner production approval",
+        "Live Workers AI generation and member screen verification"
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T10:59:39Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching"
+        },
+        {
+          "at": "2026-12-30T11:05:58Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Fresh date-specific AI coaching with persistent R2 archive, atomic claims, exact/fuzzy/semantic dedup, bounded retries, daily cron prepublication, fail-closed; member-specific context without member data in AI; no styles or DB changes"
+        },
+        {
+          "at": "2026-12-30T11:06:36Z",
           "event": "handoff",
           "agent": "chatgpt-work",
           "reason": "blocked",

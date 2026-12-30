@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:52:51Z",
-  "activeTaskId": "TASK-017",
+  "updatedAt": "2026-12-30T11:06:36Z",
+  "activeTaskId": "TASK-018",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-017-daily-workout-guidance",
+  "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching",
   "status": "handoff_ready",
-  "lastCommitSha": "1637896",
-  "progressSummary": "Daily 32-slot contextual guidance with 30-day dedup across routine changes, recent PT/completed personal review, coach notes retained; no UI, DB, or new API changes",
+  "lastCommitSha": "f4b9059",
+  "progressSummary": "Fresh date-specific AI coaching with persistent R2 archive, atomic claims, exact/fuzzy/semantic dedup, bounded retries, daily cron prepublication, fail-closed; member-specific context without member data in AI; no styles or DB changes",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -27,24 +27,25 @@
     ".github/workflows/deploy-production.yml",
     "scripts/deploy-with-push.mjs",
     "tests/push-provision.test.mjs",
-    "r2-media.test.mjs"
+    "r2-media.test.mjs",
+    ".ai/AUTOMATION_REGISTRY.json"
   ],
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "139/139 smoke checks and 7 collaboration checks, rolling 31-day windows and date-scoped review"
+    "summary": "145/145 smoke, 7/7 collaboration; 365 archived topics fixture, retry and concurrency, date guards and existing UI"
   },
   "unfinishedItems": [
     "Remote CI",
-    "Owner approval",
-    "Live member verification"
+    "Owner production approval",
+    "Live Workers AI generation and member screen verification"
   ],
-  "nextStep": "Check PR CI and await owner production approval before merge and centralized deploy",
+  "nextStep": "Check PR CI and obtain owner production approval; verify live model publication and date-scoped member view",
   "handoff": {
     "required": true,
     "fromAgent": "chatgpt-work",
     "toAgent": null,
     "reason": "blocked",
-    "requestedAt": "2026-12-30T09:52:51Z"
+    "requestedAt": "2026-12-30T11:06:36Z"
   }
 }

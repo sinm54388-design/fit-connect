@@ -1,5 +1,21 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T01:45:21Z",
-  "locks": []
+  "updatedAt": "2026-12-30T02:07:31Z",
+  "locks": [
+    {
+      "taskId": "TASK-014",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-014-capture-faststart-deadline",
+      "paths": [
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/fit-coach-quick-register.mjs",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs"
+      ],
+      "acquiredAt": "2026-12-30T02:07:31Z",
+      "expiresAt": "2026-12-30T04:07:31Z"
+    }
+  ]
 }

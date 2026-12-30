@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T01:45:21Z",
-  "activeTaskId": "TASK-013",
+  "updatedAt": "2026-12-30T02:07:31Z",
+  "activeTaskId": "TASK-014",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-013-video-list-grants",
-  "status": "handoff_ready",
-  "lastCommitSha": "92e5323",
-  "progressSummary": "Bounded opt-in member list read grants eliminate up to 12 native R2 click-time authorization calls; startup timeout follows progress with hard cap; original files untouched",
+  "branch": "ai/chatgpt-work/task-014-capture-faststart-deadline",
+  "status": "in_progress",
+  "lastCommitSha": "4dbdc6c",
+  "progressSummary": "Claimed TASK-014 (Keep lossless camera MP4 preparation alive until its bounded deadline)",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -32,19 +32,15 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "134/134 offline smoke incl read grant scope, no storage reads, first click zero extra API calls, late response and progress deadline tests"
+    "summary": "134/134 offline smoke, 6/6 collab, both PR CI workflows passed, production deployment success, 8/8 test-member first frames and slowest clip currentTime advanced; records unchanged."
   },
-  "unfinishedItems": [
-    "Remote CI",
-    "Human production approval",
-    "Live before/after measurement on cloud and phones"
-  ],
-  "nextStep": "Open PR and verify CI; obtain human approval for central production deployment; measure cold and warm member video startup afterward",
+  "unfinishedItems": [],
+  "nextStep": "Implement TASK-014 on branch ai/chatgpt-work/task-014-capture-faststart-deadline and run checkpoint.",
   "handoff": {
-    "required": true,
-    "fromAgent": "chatgpt-work",
+    "required": false,
+    "fromAgent": null,
     "toAgent": null,
-    "reason": "blocked",
-    "requestedAt": "2026-12-30T01:45:21Z"
+    "reason": null,
+    "requestedAt": null
   }
 }

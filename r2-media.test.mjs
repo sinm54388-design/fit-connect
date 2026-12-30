@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { createHmac } from 'node:crypto';
 import { sendR2Video } from './cloudflare-assets/fit-video-transfer.mjs';
 
 const workerSource = await readFile(new URL('./cloudflare-worker.js', import.meta.url), 'utf8');
@@ -83,6 +84,10 @@ test('R2 media uses member-scoped records and preserves existing Supabase playba
         rows.set(row.id, { ...row, state: 'pending' });
         return Response.json([rows.get(row.id)]);
       }
+      if (!url.searchParams.has('id')) {
+        return Response.json([...rows.values()].filter(row =>
+          url.searchParams.get('member_id') === 'eq.' + row.member_id && row.state === 'ready'));
+      }
       const row = rows.get(url.searchParams.get('id')?.slice(3));
       if (!row || url.searchParams.get('member_id') !== 'eq.' + row.member_id) return Response.json([]);
       if (options.method === 'PATCH') {
@@ -124,6 +129,45 @@ test('R2 media uses member-scoped records and preserves existing Supabase playba
   assert.equal((await put('wxyz')).status, 204);
   assert.equal((await create(small, 4)).alreadyTransferred, true, 'retry finds the uploaded small R2 object');
   assert.equal((await record('directVideoFinish', { id: small })).status, 200);
+  await t.test('member video list primes only bounded ready native R2 grants without additional storage reads', async () => {
+    const fixtureSession = member => {
+      const payload = Buffer.from(JSON.stringify({m:member,exp:Date.now()+60_000})).toString('base64url');
+      return payload+'.'+createHmac('sha256',env.MEMBER_SESSION_SECRET).update('fit-member-v1.'+payload).digest('base64url');
+    };
+    const memberRecord = (params, overrides = {}) => record('directVideoList',params,{password:undefined,session:fixtureSession('Test member'),...overrides});
+    const original = rows.get(small);
+    const fixtures = [
+      {...original, id:crypto.randomUUID(), storage_path:'legacy/old.mp4'},
+      {...original, id:crypto.randomUUID(), state:'pending'},
+      {...original, id:crypto.randomUUID(), state:'deleted'},
+      {...original, id:crypto.randomUUID(), mime:'image/jpeg'},
+      {...original, id:crypto.randomUUID(), member_id:'different-id'},
+      ...Array.from({length:15},()=>({...original,id:crypto.randomUUID()}))
+    ];
+    for (const row of fixtures) rows.set(row.id,row);
+    try {
+      const before=env.FIT_MEDIA.headReads;
+      const response=await memberRecord({playbackHints:true});
+      assert.equal(response.status,200);
+      assert.equal(response.headers.get('Cache-Control'),'no-store');
+      const result=await response.json();
+      assert.equal(result.playbackHints.length,12);
+      assert.equal(env.FIT_MEDIA.headReads,before);
+      assert.ok(result.videos.length>result.playbackHints.length);
+      assert.ok(result.videos.every(row=>!Object.hasOwn(row,'storage_path')&&!Object.hasOwn(row,'url')));
+      assert.ok(fixtures.slice(0,5).every(row=>!result.playbackHints.some(hint=>hint.id==='direct:'+row.id)));
+      const hint=result.playbackHints.find(item=>item.id==='direct:'+small);
+      const partial=await media(hint.url,{headers:{Range:'bytes=0-1'}});
+      assert.equal(partial.status,206);
+      assert.equal(await partial.text(),'ab');
+      assert.equal(partial.headers.get('Cache-Control'),'private, no-store');
+      assert.equal((await media(hint.url,{method:'PUT'})).status,403);
+      assert.equal((await memberRecord({playbackHints:true},{member:'Another member'})).status,403);
+      const normal=await (await memberRecord({})).json();
+      assert.equal(normal.playbackHints,undefined);
+      assert.equal((await (await record('directVideoList',{playbackHints:true})).json()).playbackHints,undefined);
+    } finally { for(const row of fixtures) rows.delete(row.id); }
+  });
   assert.equal((await record('directVideoPlay', { id: small }, { member: 'Another member' })).status, 404);
   const beforeGrant = env.FIT_MEDIA.headReads;
   const grantResponse = await record('directVideoPlay', { id: small });

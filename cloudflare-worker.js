@@ -1591,9 +1591,30 @@ async function handleRecords(request,env,ctx) {
             '&offset='+(page*pageSize),'coach_daily_videos');
           return json({status:'success',videos:records.slice(0,pageSize).map(format),hasNext:records.length>pageSize});
         }
-        const rows=await supaGet(table+'?select=id,name,question,feedback,read_at,created_at,mime&'+scope+
+        // An authenticated member can opt into a bounded set of read grants
+        // alongside the list. No extra DB or R2 request, no media bytes, no
+        // long-lived/public URL, and no change to the legacy playback path.
+        const prepareHints=!trainer&&input.playbackHints===true&&r2MediaReady(env);
+        const rows=await supaGet(table+'?select=id,name,question,feedback,read_at,created_at,mime'+
+          (prepareHints?',member_id,storage_path,size_bytes':'')+'&'+scope+
           '&state=eq.ready&order=created_at.desc&limit=200','direct_list');
-        return json({status:'success',videos:rows.filter(row=>!String(row.mime||'').startsWith('image/')).map(format)});
+        const videos=rows.filter(row=>!String(row.mime||'').startsWith('image/'));
+        const result={status:'success',videos:videos.map(format)};
+        if(prepareHints){
+          const candidates=videos.filter(row=>String(row.member_id)===String(memberId)&&
+            mediaPath(row.storage_path)&&row.storage_path.startsWith(R2_MEDIA_PREFIX)&&
+            MEDIA_TYPES.has(row.mime)&&row.mime.startsWith('video/')&&
+            Number.isSafeInteger(Number(row.size_bytes))&&Number(row.size_bytes)>0&&
+            Number(row.size_bytes)<=R2_VIDEO_MAX_BYTES).slice(0,12);
+          // A signing failure must never make the video library unavailable.
+          const hints=await Promise.allSettled(candidates.map(async row=>({
+            id:'direct:'+row.id,url:await mediaGrantUrl(request,env,{
+              path:row.storage_path,mime:row.mime,size:Number(row.size_bytes)
+            },'read',60*60_000)
+          })));
+          result.playbackHints=hints.filter(item=>item.status==='fulfilled').map(item=>item.value);
+        }
+        return json(result);
       }
       const id=String(input.id||'').replace(/^direct:/,'');
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return json({status:'error',code:'invalid_id'},400);
@@ -1905,7 +1926,7 @@ async function serveAppDocument(request,env,path) {
 }
 // Only these byte-versioned public resources may be cached without revalidation.
 const VERSIONED_PUBLIC_ASSETS = new Map([
-  ['/fit-app.js', 'bea47f324d776774'],
+  ['/fit-app.js', '5f6d621eeac96506'],
   ['/v2.tailwind.css', 'a8369999ce736eb2']
 ]);
 async function serveVersionedPublicAsset(request, env, url) {

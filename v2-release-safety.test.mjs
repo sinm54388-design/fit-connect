@@ -799,6 +799,43 @@ test('upload finish retries reuse the transferred file and playback sign calls a
   assert.match(run("buildVideoPlayerHtml('https://storage.test/play.mp4')"), /autoplay muted playsinline/);
 });
 
+test('member list playback hints avoid click-time grant requests and stay scoped to the live session', async () => {
+  const actions=[];
+  const run=app(async (_,request)=>{
+    const body=JSON.parse(request.body); actions.push(body);
+    if(body.action==='directVideoList') return Response.json({status:'success',
+      videos:[{id:'direct:a'},{id:'direct:b'},{id:'direct:c'}],
+      playbackHints:[{id:'direct:a',url:'https://fixture.test/api/media?grant=fixture'},
+        {id:'direct:b',url:'https://wrong.test/api/media?grant=fixture'},
+        {id:'direct:unknown',url:'https://fixture.test/api/media?grant=fixture'}]});
+    return Response.json({status:'success',url:'https://storage.test/fallback.mp4'});
+  });
+  run("state.session='valid'");
+  const videos=await run("loadMemberVideos({member:state.memberName,date:state.selectedDate,session:state.session},state.token)");
+  assert.equal(videos.length,3);
+  assert.ok(videos.every(video=>!Object.hasOwn(video,'url')));
+  assert.equal(actions[0].playbackHints,true);
+  assert.equal(await run("resolvePlayableVideoUrl('direct:a')"),'https://fixture.test/api/media?grant=fixture');
+  assert.equal(actions.length,1,'no request on first click');
+  assert.equal(await run("resolvePlayableVideoUrl('direct:b')"),'https://storage.test/fallback.mp4');
+  assert.equal(await run("resolvePlayableVideoUrl('direct:unknown')"),'https://storage.test/fallback.mp4');
+  assert.equal(await run("resolvePlayableVideoUrl('direct:a',undefined,undefined,state.selectedDate,true)"),'https://storage.test/fallback.mp4');
+  run("state.session='new-session'");
+  await run("resolvePlayableVideoUrl('direct:a')");
+  assert.equal(actions.filter(action=>action.action==='directVideoPlay').length,4);
+});
+
+test('late member list response cannot prime a new session or a different member', async () => {
+  let finish;
+  const run=app(()=>new Promise(resolve=>{finish=resolve}));
+  run("state.session='old-session'");
+  const pending=run("loadMemberVideos({member:state.memberName,date:state.selectedDate,session:state.session},state.token)");
+  run("state.session='new-session'; state.memberName='Other'");
+  finish(Response.json({status:'success',videos:[{id:'direct:a'}],playbackHints:[{id:'direct:a',url:'https://fixture.test/api/media?grant=fixture'}]}));
+  await pending;
+  assert.equal(run("videoPlayUrlCache.has('direct:a')"),false);
+});
+
 test('concurrent worker requests share one member ID lookup and keep projects isolated', async () => {
   const context = vm.createContext({});
   vm.runInContext(workerSource.slice(workerSource.indexOf('const memberCache'),workerSource.indexOf('function shiftDay')),context);
@@ -1806,6 +1843,34 @@ test('failed video reloads signed address once then offers manual retry', async 
   run('manual()');
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(run('calls.length'),3);
+});
+
+test('video startup timeout follows download progress but stays bounded and stops on the first frame', async () => {
+  const run=app(async()=>Response.json({}));
+  run(`document.getElementById('modal-backdrop').classList.contains=()=>true;
+    globalThis.calls=[]; globalThis.listeners={}; globalThis.timers=new Map(); globalThis.clock=0; globalThis.serial=0;
+    Date.now=()=>clock;
+    setTimeout=(fn,ms)=>{const id=++serial;timers.set(id,{fn,due:clock+ms});return id};
+    clearTimeout=id=>timers.delete(id);
+    globalThis.advance=ms=>{clock+=ms;for(const [id,t] of [...timers])if(t.due<=clock){timers.delete(id);t.fn()}};
+    globalThis.video={isConnected:true,readyState:0,paused:false,addEventListener:(n,fn)=>{listeners[n]=fn}};
+    globalThis.slot={isConnected:true,innerHTML:'',querySelector:s=>s==='video'?video:null};
+    resolvePlayableVideoUrl=async(id,auth,member,date,fresh)=>{calls.push(fresh);return 'https://fixture.test/video.mp4'};`);
+  const mount="mountReliableVideo(slot,'','direct:fixture','QA','2026-12-04',{session:'test'})";
+  await run(mount);
+  run('advance(7000); listeners.progress(); advance(7000); listeners.progress(); advance(7000); listeners.progress(); advance(7000); listeners.progress()');
+  assert.equal(run('calls.length'),1,'active download should survive 28 seconds without restarting');
+  assert.equal(run('Math.min(...[...timers.values()].map(t=>t.due))'),30000);
+  run('advance(2000)');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run('calls.length'),2,'hard deadline still retries once');
+  run('listeners.loadeddata(); advance(40000)');
+  assert.equal(run('calls.length'),2,'first frame cancels startup timer');
+  await run(mount);
+  run('advance(7999); listeners.waiting(); advance(1)');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run('calls.length'),4,'no download progress still retries at 8 seconds');
+  run('listeners.loadeddata()');
 });
 
 test('coach member quick actions are first and outside tab panels', () => {

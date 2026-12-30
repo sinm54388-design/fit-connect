@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T01:42:31Z",
+  "updatedAt": "2026-12-30T01:45:21Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -471,7 +471,7 @@
     {
       "id": "TASK-013",
       "title": "Reduce cold video startup by batching scoped R2 grants",
-      "status": "in_progress",
+      "status": "handoff_ready",
       "priority": "high",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-013-video-list-grants",
@@ -484,13 +484,30 @@
         "v2-release-safety.test.mjs"
       ],
       "acceptanceCriteria": [],
-      "unfinishedItems": [],
+      "unfinishedItems": [
+        "Remote CI",
+        "Human production approval",
+        "Live before/after measurement on cloud and phones"
+      ],
       "history": [
         {
           "at": "2026-12-30T01:42:31Z",
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-013-video-list-grants"
+        },
+        {
+          "at": "2026-12-30T01:45:20Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Bounded opt-in member list read grants eliminate up to 12 native R2 click-time authorization calls; startup timeout follows progress with hard cap; original files untouched"
+        },
+        {
+          "at": "2026-12-30T01:45:21Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
         }
       ]
     }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T02:10:26Z",
+  "updatedAt": "2026-12-30T02:52:40Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -555,6 +555,48 @@
         },
         {
           "at": "2026-12-30T02:10:26Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
+        }
+      ]
+    },
+    {
+      "id": "TASK-016",
+      "title": "Contextual member workout guidance",
+      "status": "handoff_ready",
+      "priority": "medium",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-016-contextual-workout-points",
+      "scopePaths": [
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [
+        "Remote CI",
+        "Owner approval for production deploy",
+        "Post-deploy member screen verification"
+      ],
+      "history": [
+        {
+          "at": "2026-12-30T02:47:13Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-016-contextual-workout-points"
+        },
+        {
+          "at": "2026-12-30T02:52:40Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Contextual workout guidance; current and historical exact-match cues take priority; date-only generic schedule replaced; no design or member data edits"
+        },
+        {
+          "at": "2026-12-30T02:52:40Z",
           "event": "handoff",
           "agent": "chatgpt-work",
           "reason": "blocked",

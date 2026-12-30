@@ -1241,55 +1241,90 @@ test('large videos can upload with or without compression and report the active 
   await assert.rejects(run(upload), /현재 저장소는 영상 50MB까지/);
 });
 
-test('workout points stay stable and do not repeat through the end of 2027', () => {
+test('contextual workout points match recorded exercises and rotate without a calendar expiry', () => {
   const run = app(async () => Response.json({}));
-  const monday = "getDailyWorkoutPoint('2026-11-23')";
-  assert.equal(run(monday).day, '월요일');
-  assert.equal(run(monday).note, run(monday).note);
-  assert.notEqual(run(monday).note, run("getDailyWorkoutPoint('2026-12-21').note"));
-  const scheduled = run(`JSON.stringify(Array.from({length: 405}, (_, index) => {
-    const date = new Date(Date.UTC(2026, 10, 22 + index)).toISOString().slice(0, 10);
-    return getDailyWorkoutPoint(date).note;
-  }))`);
-  const points = JSON.parse(scheduled);
-  assert.ok(points.every(point => point.trim().length > 0));
-  assert.equal(new Set(points).size, points.length);
-  assert.equal(run("getDailyWorkoutPoint('2026-11-21').note"), '');
-  assert.equal(run("getDailyWorkoutPoint('2028-01-01').note"), '');
+  const point = (d,routines,insights={}) => JSON.parse(run('JSON.stringify(getDailyWorkoutPoint('+JSON.stringify(d)+','+JSON.stringify({routines})+','+JSON.stringify(insights)+'))'));
+  const date='2026-12-23';
+  const squat=point(date,[{name:'바벨 백스쿼트'}]);
+  assert.equal(squat.day,'수요일');
+  assert.equal(squat.kind,'exercise');
+  assert.match(squat.note,/바벨 백스쿼트:.*(?:발바닥|발 압력)/);
+  assert.deepEqual(squat,point(date,[{name:'바벨 백스쿼트'}]));
+  const pull=point(date,[{name:'싸이맥스 풀다운'}]);
+  assert.match(pull.note,/싸이맥스 풀다운:.*(?:등 근육|팔꿈치)/);
+  assert.doesNotMatch(pull.note,/스쿼트/);
+  const rdl=point(date,[{name:'루마니안 데드리프트'}]);
+  assert.match(rdl.note,/고관절/);
+  assert.doesNotMatch(rdl.note,/바닥에서 힘/);
+  const unknown=point(date,[{name:'미등록 종목 2'}]);
+  assert.equal(unknown.kind,'general');
+  assert.doesNotMatch(unknown.note,/스쿼트|랫풀다운|벤치프레스/);
+  const days=Array.from({length:4},(_,i)=>new Date(Date.UTC(2026,11,23+i)).toISOString().slice(0,10));
+  const multi=days.map(d=>point(d,[{name:'스쿼트'},{name:'벤치프레스'}]).note);
+  assert.equal(new Set(multi).size,4);
+  assert.ok(point('2028-01-01',[{name:'벤치프레스'}]).note);
+  const fallback=Array.from({length:24},(_,i)=>point(new Date(Date.UTC(2027,0,1+i)).toISOString().slice(0,10),[{name:'미등록'}]).note);
+  assert.equal(new Set(fallback).size,24);
 });
 
-test('member home keeps daily tips but avoids promised coach follow-up and preserves manual feedback', () => {
-  const run = app(async () => Response.json({}));
-  run("state.memberTab='report'; state.loading=false; state.record.headerMessage=''; state.record.feedback={};");
-  const allTips = JSON.parse(run(`JSON.stringify({
-    workout: DAILY_WORKOUT_POINTS,
-    habits: MEMBER_HOME_HABIT_TIPS,
-    rendered: Array.from({length: 405}, (_, index) => getDailyWorkoutPoint(new Date(Date.UTC(2026,10,22+index)).toISOString().slice(0,10)))
-  })`));
-  for (const note of [...allTips.workout, ...allTips.habits]) {
-    assert.equal(run('isSelfDirectedMemberTip(' + JSON.stringify(note) + ')'), true, note);
+test('current and prior PT cues take priority with exact aliases and date guards', () => {
+  const run=app(async()=>Response.json({}));
+  const point=(routines,insights={})=>JSON.parse(run('JSON.stringify(getDailyWorkoutPoint("2026-12-23",'+JSON.stringify({routines})+','+JSON.stringify(insights)+'))'));
+  const history={scheduleAsOf:'2026-12-23',exerciseLibrary:[
+    {name:'바벨 백스쿼트',lastPtCue:{date:'2026-12-21',note:'발 압력 기억하기'}},
+    {name:'프론트스쿼트',lastPtCue:{date:'2026-12-24',note:'미래 피드백'}},
+    {name:'벤치프레스',lastPtCue:{date:'2026-12-22',note:'다른 운동 메모'}}
+  ]};
+  let result=point([{name:'스쿼트',note:'오늘 직접 작성한 큐잉'}],history);
+  assert.equal(result.kind,'manual');assert.match(result.note,/오늘 직접 작성한 큐잉/);
+  result=point([{name:'스쿼트',routineType:'homework'}],history);
+  assert.equal(result.kind,'history');assert.match(result.note,/지난 12\/21 PT: 발 압력 기억하기/);
+  assert.equal(point([{name:'프론트스쿼트'}],history).kind,'exercise');
+  assert.equal(point([{name:'스미스스쿼트'}],history).kind,'exercise');
+  assert.equal(point([{name:'스쿼트'}],{...history,scheduleAsOf:'2026-12-22'}).kind,'exercise');
+  assert.equal(point([],history).kind==='history',false);
+});
+
+test('member history exposes only earlier PT cues, not homework or same-day notes as previous feedback',()=>{
+  const segment=(src,start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
+  const ctx=vm.createContext({});
+  vm.runInContext(segment(workerSource,'function shiftDay(', '// Read-only trainer dashboard')+
+    segment(workerSource,'function weekMonday(', 'async function memberRowsAscending')+
+    segment(workerSource,'function buildMemberInsights(', 'async function handleRecords'),ctx);
+  const row=(date,routines)=>({date,data:{routines}});
+  const rows=[
+    row('2026-12-19',[{name:'스쿼트',note:'이전 큐',routineType:'pt'}]),
+    row('2026-12-21',[{name:'스쿼트',note:'최신 PT 큐',routineType:'pt'}]),
+    row('2026-12-22',[{name:'스쿼트',note:'개인운동 메모',routineType:'homework'}]),
+    row('2026-12-23',[{name:'스쿼트',note:'당일 큐',routineType:'pt'}])
+  ];
+  const lib=JSON.parse(JSON.stringify(ctx.buildMemberInsights(rows,'2026-12-23'))).exerciseLibrary;
+  assert.deepEqual(lib[0].lastPtCue,{date:'2026-12-21',note:'최신 PT 큐'});
+  assert.equal(ctx.buildMemberInsights([row('2026-12-22',[{name:'스쿼트',routineType:'homework',note:'본인 메모'}])],'2026-12-23').exerciseLibrary[0].lastPtCue,null);
+});
+
+test('home preserves manual coach feedback, contextual content and existing controls without promises',()=>{
+  const run=app(async()=>Response.json({}));
+  const data=JSON.parse(run('JSON.stringify({workout:WORKOUT_GUIDANCE.flatMap(e=>e[1]), general:GENERAL_WORKOUT_POINTS, habits:MEMBER_HOME_HABIT_TIPS})'));
+  for(const note of [...data.workout,...data.general,...data.habits])assert.equal(run('isSelfDirectedMemberTip('+JSON.stringify(note)+')'),true,note);
+  assert.equal(new Set([...data.workout,...data.general]).size,data.workout.length+data.general.length);
+  for(const unsafe of ['다음 수업 때 같이 확인해요.', '코치에게 알려주세요.', '다음 상담에 함께 볼게요.', '질문해보세요.', '영상 남겨주세요.']){
+    assert.equal(run('isSelfDirectedMemberTip('+JSON.stringify(unsafe)+')'),false);
   }
-  for (const point of allTips.rendered) {
-    assert.ok(point.homeNote);
-    assert.equal(run('isSelfDirectedMemberTip(' + JSON.stringify(point.homeNote) + ')'), true);
-  }
-  assert.ok(allTips.rendered.some(p => p.homeTopic === '생활 다이어트 팁'));
-  assert.ok(allTips.rendered.some(p => p.homeTopic === '운동 포인트'));
-  for (const unsafe of ['다음 수업 때 같이 확인해요.', '코치에게 알려주세요.', '다음 상담에 함께 볼게요.', '질문해보세요.', '영상 남겨주세요.']) {
-    assert.equal(run('isSelfDirectedMemberTip(' + JSON.stringify(unsafe) + ')'), false, unsafe);
-  }
-  assert.match(run("state.selectedDate='2026-11-19'; renderMemberView()"), /수업일지에서 운동 기록을 확인해 보세요/);
-  const saturday = run("state.selectedDate='2026-12-19'; renderMemberView()");
-  assert.match(saturday, /FROM 명진 트레이너[\s\S]*토요일 운동 포인트[\s\S]*시작 자세와 움직이는 속도/);
-  assert.doesNotMatch(saturday, /다음 운동에서 궁금한 점|수업 때 코치와/);
-  assert.match(saturday, /fb-react-btn/);
-  assert.equal((saturday.match(/id="go-lesson"/g) || []).length, 1);
-  assert.match(run("state.selectedDate='2026-12-08'; renderMemberView()"), /화요일 생활 다이어트 팁/);
-  run("state.record.headerMessage='다음 수업 때 직접 확인해요.';");
-  assert.match(run('renderMemberView()'), /다음 수업 때 직접 확인해요/);
-  run("state.record.headerMessage='  '; state.record.feedback.workout='개인 운동 피드백';");
-  assert.match(run('renderMemberView()'), /개인 운동 피드백[\s\S]*화요일 생활 다이어트 팁/);
-  assert.match(source, /getMemberManualCoachNote\(\) \|\| getDailyWorkoutPoint\(state.selectedDate\).note/);
+  run("state.memberTab='report';state.loading=false;state.selectedDate='2026-12-23';state.record.headerMessage='';state.record.feedback={};state.record.routines=[{name:'스쿼트'}]");
+  const html=run('renderMemberView()');
+  assert.match(html,/FROM 명진 트레이너[\s\S]*수요일 운동 포인트 · 자동 가이드[\s\S]*스쿼트:/);
+  assert.match(html,/fb-react-btn/);
+  assert.equal((html.match(/id="go-lesson"/g)||[]).length,1);
+  assert.doesNotMatch(html,/일어선 뒤 몸을 먼저 안정시키고/);
+  run("state.record.headerMessage='다음 수업 때 직접 확인해요.';state.record.routines=[{name:'스쿼트',note:'발 압력 유지 <확인>'}]");
+  const withManual=run('renderMemberView()');
+  assert.match(withManual,/다음 수업 때 직접 확인해요[\s\S]*코치 핵심 큐잉[\s\S]*발 압력 유지 &lt;확인&gt;/);
+  assert.doesNotMatch(withManual,/자동 가이드/);
+  run("state.record.headerMessage=' ';state.record.feedback.workout='개인 운동 피드백';state.record.routines=[]");
+  const manualOnly=run('renderMemberView()');
+  assert.match(manualOnly,/개인 운동 피드백/);assert.doesNotMatch(manualOnly,/자동 가이드/);
+  assert.match(source,/getMemberManualCoachNote\(\) \|\| getDailyWorkoutPoint\(state.selectedDate, state.record, state.insights\).note/);
 });
 
 test('app shell preserves five member tabs and reserves the quick-action space only when available', () => {

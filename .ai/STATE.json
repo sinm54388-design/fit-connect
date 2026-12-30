@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T02:10:26Z",
-  "activeTaskId": "TASK-014",
+  "updatedAt": "2026-12-30T02:52:40Z",
+  "activeTaskId": "TASK-016",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-014-capture-faststart-deadline",
+  "branch": "ai/chatgpt-work/task-016-contextual-workout-points",
   "status": "handoff_ready",
-  "lastCommitSha": "4987a59",
-  "progressSummary": "Aligned capture watchdogs with lossless fast-start conversion budget; album deadlines unchanged",
+  "lastCommitSha": "31bbd49",
+  "progressSummary": "Contextual workout guidance; current and historical exact-match cues take priority; date-only generic schedule replaced; no design or member data edits",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -32,19 +32,19 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "135 automated smoke tests passed, including new capture watchdog regression"
+    "summary": "137 smoke and 7 collaboration tests passed, prior PT note date-scope and UI escape tests"
   },
   "unfinishedItems": [
     "Remote CI",
-    "Approved central deployment",
-    "Live smoke check"
+    "Owner approval for production deploy",
+    "Post-deploy member screen verification"
   ],
-  "nextStep": "Open PR, verify CI, deploy approved release, check live asset",
+  "nextStep": "Verify PR CI and request production approval",
   "handoff": {
     "required": true,
     "fromAgent": "chatgpt-work",
     "toAgent": null,
     "reason": "blocked",
-    "requestedAt": "2026-12-30T02:10:26Z"
+    "requestedAt": "2026-12-30T02:52:40Z"
   }
 }

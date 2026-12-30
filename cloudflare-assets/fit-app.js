@@ -1374,6 +1374,16 @@
       return recentUploadRate && performance.now() - recentUploadRate.at < 180_000 ? recentUploadRate.rate : 0;
     }
 
+    function videoRemuxBudget(file, preserveQuality) {
+      return preserveQuality ? Math.min(12000, Math.max(5000, Math.ceil(file.size / 4000000) * 1000)) : 1800;
+    }
+
+    function videoPreparationBudget(file, preserveQuality) {
+      // The capture watchdog must allow the lossless fast-start conversion
+      // to finish, including a small margin for promise settlement.
+      return preserveQuality ? videoRemuxBudget(file, true) + 1000 : file.size <= VIDEO_COMPRESSION_TARGET_BYTES ? 3000 : 10000;
+    }
+
     async function prepareDirectVideo(file, report, timing, signal, preserveQuality = false) {
       // Try a fast, lossless MP4 container conversion even on browsers without
       // WebCodecs and for small QuickTime clips. Never destroy the source.
@@ -1386,7 +1396,7 @@
         try {
           const timeout = new Promise(resolve => { timer = setTimeout(() => {
             controller.abort(); resolve(file);
-          }, preserveQuality ? Math.min(12000, Math.max(5000, Math.ceil(file.size / 4000000) * 1000)) : 1800); });
+          }, videoRemuxBudget(file, preserveQuality)); });
           report('영상 호환성 확인 중', 0);
           const converted = await Promise.race([timeout, import('/fit-video-encode.mjs?v=5')
             .then(({ remuxCompatibleMov }) => remuxCompatibleMov(file, controller.signal, percent => {
@@ -1471,7 +1481,7 @@
       report(upload.preserveQuality ? '영상 준비 중 · 원본 화질 및 인증 확인' : '영상 준비 중 · 압축 및 인증 확인', 0);
       let prepTimer;
       const boundedPreparation = Promise.race([Promise.resolve(preparation), new Promise(resolve => {
-        prepTimer = setTimeout(() => { timing.optimization = 'deadline'; resolve(file); }, file.size <= VIDEO_COMPRESSION_TARGET_BYTES ? 3000 : 10000);
+        prepTimer = setTimeout(() => { timing.optimization = 'deadline'; resolve(file); }, videoPreparationBudget(file, upload.preserveQuality));
       })]).finally(() => clearTimeout(prepTimer));
       const [auth, prepared] = await Promise.all([authPromise, boundedPreparation]);
       if (prepared.size > MAX_VIDEO_UPLOAD_BYTES) {
@@ -5440,7 +5450,7 @@
         document.getElementById('btn-coach-logout').addEventListener('click', async () => {
           if(coachQuickSession.busy||coachQuickSession.pending?.running){showToast('일지 처리 또는 영상 전송이 끝난 뒤 로그아웃해 주세요.');return;}
           try {
-            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261230-copy-pt');
+            const {loadQuickWorkspace,clearQuickWorkspace}=await import('/fit-coach-quick-register.mjs?v=20261230-capture-faststart');
             await loadQuickWorkspace(coachQuickSession);
             if((coachQuickSession.value||coachQuickSession.pending)&&!confirm('로그아웃하면 이 기기의 미등록 임시 일지와 영상이 삭제됩니다. 계속할까요?'))return;
             if(!await clearQuickWorkspace(coachQuickSession)){if(!confirm('기기 임시 기록을 지우지 못했어요. 그래도 로그아웃할까요? 다른 사람과 공유하는 기기라면 브라우저 사이트 데이터도 삭제해 주세요.'))return;coachQuickSession.revoked=true;coachQuickSession.releaseWorkspace?.();}
@@ -7474,7 +7484,7 @@
         button.disabled = true;
         try {
           requireCoach();
-          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261230-copy-pt');
+          const { openCoachQuickRegistration, loadQuickWorkspace, persistQuickWorkspace } = await import('/fit-coach-quick-register.mjs?v=20261230-capture-faststart');
           requireCoach();
           if (coachQuickSession.busy) { showToast('빠른 기록을 처리하고 있어요. 완료 후 다시 열어 주세요.'); return; }
           const workspace=coachQuickSession;
@@ -7512,6 +7522,7 @@
               return postRecords({action:'coachVisionSuggest',password:state.trainerPassword,date,image,choices,consent:true});
             },
             validVideo: normalizeVideoMime,
+            preparationBudget: videoPreparationBudget,
             async prepare(file, signal, report, preserveQuality) {
               requireCoach();
               const timing = {};

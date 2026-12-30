@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T01:45:21Z",
-  "activeTaskId": "TASK-013",
+  "updatedAt": "2026-12-30T02:10:26Z",
+  "activeTaskId": "TASK-014",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-013-video-list-grants",
+  "branch": "ai/chatgpt-work/task-014-capture-faststart-deadline",
   "status": "handoff_ready",
-  "lastCommitSha": "92e5323",
-  "progressSummary": "Bounded opt-in member list read grants eliminate up to 12 native R2 click-time authorization calls; startup timeout follows progress with hard cap; original files untouched",
+  "lastCommitSha": "4987a59",
+  "progressSummary": "Aligned capture watchdogs with lossless fast-start conversion budget; album deadlines unchanged",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -32,19 +32,19 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "134/134 offline smoke incl read grant scope, no storage reads, first click zero extra API calls, late response and progress deadline tests"
+    "summary": "135 automated smoke tests passed, including new capture watchdog regression"
   },
   "unfinishedItems": [
     "Remote CI",
-    "Human production approval",
-    "Live before/after measurement on cloud and phones"
+    "Approved central deployment",
+    "Live smoke check"
   ],
-  "nextStep": "Open PR and verify CI; obtain human approval for central production deployment; measure cold and warm member video startup afterward",
+  "nextStep": "Open PR, verify CI, deploy approved release, check live asset",
   "handoff": {
     "required": true,
     "fromAgent": "chatgpt-work",
     "toAgent": null,
     "reason": "blocked",
-    "requestedAt": "2026-12-30T01:45:21Z"
+    "requestedAt": "2026-12-30T02:10:26Z"
   }
 }

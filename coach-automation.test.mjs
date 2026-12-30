@@ -415,6 +415,19 @@ const t1=Date.parse(day1+'T03:00:00Z'),t2=Date.parse(day2+'T03:00:00Z');
 const topic1={topicKey:'resistance-moment-arm-change',title:'저항의 거리와 관절 토크',body:'관절에서 저항의 작용선까지 수직 거리가 길어지면 필요한 회전 힘이 커질 수 있어요. 가벼운 중량에서 각도에 따른 부담을 비교해 보세요.'};
 const topic2={topicKey:'eccentric-muscle-force-control',title:'근육이 길어질 때의 힘 조절',body:'근육은 길어지면서도 힘을 낼 수 있어요. 중량이 내려가는 동안 속도가 갑자기 빨라지지 않는지 확인하고 편안한 범위에서 제어해 보세요.'};
 const topic3={topicKey:'motor-learning-external-focus',title:'외부 목표로 움직임을 익히기',body:'움직임을 배울 때 몸의 모든 부분을 동시에 의식할 필요는 없어요. 가벼운 연습에서 손잡이가 향할 목표를 정해 움직임을 비교해 보세요.'};
+test('new editorial copy rejects lectures and long or technical messages before review',async()=>{
+  const long={...topic1,body:'한 동작씩 천천히 해보세요. '.repeat(10)};
+  const stiff={...topic1,body:'운동역학에서 관절 토크를 계산하는 것은 효율적인 운동 수행을 위한 핵심 포인트입니다. 자세를 최적화하세요.'};
+  const f=dailyCoachFixture([long,stiff]);
+  assert.equal(await f.run(day1,t1),null);
+  assert.equal(f.calls.length,2);
+  assert.equal(f.items.has('internal/daily-coaching/days/'+day1+'.json'),false);
+  const natural={...topic1,body:'무게가 몸에서 멀어지면 더 힘들 수 있어요. 가벼운 무게로 움직임을 비교해 보세요.'};
+  f.responses.push(natural,{accept:true});
+  assert.equal((await f.run(day1,t1+21*60000)).body,natural.body);
+  assert.match(f.calls[2].payload.prompt,/친근한 한국인 PT 트레이너/);
+});
+
 test('daily editorial archive publishes once per date; next day rejects reused concept and generates a new reviewed topic',async()=>{
   const f=dailyCoachFixture([topic1,{accept:true},topic1,topic2,{accept:true}]);
   const [a,b]=await Promise.all([f.run(day1,t1),f.run(day1,t1)]);

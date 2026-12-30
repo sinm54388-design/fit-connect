@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T11:10:16Z",
+  "updatedAt": "2026-12-30T11:13:38Z",
   "locks": [
     {
       "taskId": "TASK-019",
@@ -15,7 +15,7 @@
         "coach-automation.test.mjs"
       ],
       "acquiredAt": "2026-12-30T11:10:16Z",
-      "expiresAt": "2026-12-30T13:10:16Z"
+      "expiresAt": "2026-12-30T13:13:38Z"
     }
   ]
 }

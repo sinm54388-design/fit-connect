@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T11:10:16Z",
+  "updatedAt": "2026-12-30T11:13:38Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -706,13 +706,23 @@
         "coach-automation.test.mjs"
       ],
       "acceptanceCriteria": [],
-      "unfinishedItems": [],
+      "unfinishedItems": [
+        "Remote CI",
+        "Owner production approval",
+        "Live generated copy verification"
+      ],
       "history": [
         {
           "at": "2026-12-30T11:10:16Z",
           "event": "claimed",
           "agent": "chatgpt-work",
           "branch": "ai/chatgpt-work/task-019-natural-coaching-copy"
+        },
+        {
+          "at": "2026-12-30T11:13:38Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "Short conversational daily coaching and 34 one-line exercise cues; internal labels hidden; editorial tone gate; preserve dedup, design and manual notes"
         }
       ]
     }

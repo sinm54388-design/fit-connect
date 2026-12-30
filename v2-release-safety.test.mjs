@@ -1305,13 +1305,13 @@ test('empty diaries review only date-scoped recent prior PT or completed persona
   const insights={scheduleAsOf:date,exerciseLibrary:history,dailyCoaching:{date,title:'관절의 지렛대와 저항',body:'관절에서 저항까지 거리가 달라지면 같은 무게에서도 필요한 힘이 달라져요. 가벼운 무게로 움직임을 비교해요.'}};
   const review=point([],insights);
   assert.equal(review.homeTopic,'최근 운동 복습 · 자동 가이드');
-  assert.match(review.note,/지난 12\/28 기록 복습 · 벤치프레스/);
+  assert.match(review.note,/벤치프레스 다시 할 때는/);
   assert.doesNotMatch(review.note,/데드리프트|레그프레스|숄더프레스/);
   const pt=point([],{...insights,exerciseLibrary:[history[0]]});
-  assert.match(pt.note,/지난 12\/20 기록 복습 · 스쿼트/);
-  assert.doesNotMatch(point([],{...insights,scheduleAsOf:'2026-12-29'}).note,/기록 복습/);
-  assert.doesNotMatch(point([],{...insights,exerciseLibrary:history.slice(2)}).note,/기록 복습/);
-  assert.match(point([{name:'레그프레스'}],insights).note,/기록 운동 체크 · 레그프레스:/);
+  assert.match(pt.note,/스쿼트 다시 할 때는/);
+  assert.doesNotMatch(point([],{...insights,scheduleAsOf:'2026-12-29'}).note,/다시 할 때는/);
+  assert.doesNotMatch(point([],{...insights,exerciseLibrary:history.slice(2)}).note,/다시 할 때는/);
+  assert.match(point([{name:'레그프레스'}],insights).note,/레그프레스 할 때는 발 전체로 발판을 밀어보세요/);
   assert.equal(point([{name:'미등록 종목'}],insights).kind,'general');
 });
 
@@ -1320,13 +1320,26 @@ test('new editions display only an exact-date published topic and never rotate o
   const point=(date,routines,insights={})=>JSON.parse(run('JSON.stringify(getDailyWorkoutPoint('+JSON.stringify(date)+','+JSON.stringify({routines})+','+JSON.stringify(insights)+'))'));
   const date='2026-12-30',topic={date,title:'관절의 지렛대와 저항',body:'관절에서 저항까지 거리가 달라지면 같은 무게에서도 필요한 힘이 달라져요. 가벼운 무게로 움직임을 비교해요.'};
   const published={scheduleAsOf:date,dailyCoaching:topic};
-  assert.match(point(date,[{name:'스쿼트'}],published).note,/오늘의 새 주제 · 관절의 지렛대와 저항.*기록 운동 체크 · 스쿼트:/);
-  assert.equal(point(date,[],published).note,topic.title+': '+topic.body);
+  assert.match(point(date,[{name:'스쿼트'}],published).note,/가벼운 무게로 움직임을 비교해요.*스쿼트 할 때는 발바닥이 들리지 않는 깊이까지만 앉아보세요/);
+  assert.equal(point(date,[],published).note,topic.body);
   assert.equal(point(date,[],{...published,scheduleAsOf:'2026-12-29'}).kind,'pending');
   assert.equal(point('2027-01-31',[{name:'스쿼트'}],published).kind,'pending');
   assert.equal(point(date,[{name:'스쿼트'}]).kind,'pending');
   assert.equal(point(date,[{name:'스쿼트',note:'직접 입력한 문구'}],published).note,'스쿼트 · 직접 입력한 문구');
   assert.equal(point(date,[{name:'스쿼트'}],{scheduleAsOf:date,exerciseLibrary:[{name:'스쿼트',lastPtCue:{date:'2026-12-28',note:'직접 작성한 지난 큐'}}]}).kind,'history');
+});
+
+test('new coaching copy is short and conversational, without internal titles or duplicated guide labels', ()=>{
+  const run=app(async()=>Response.json({}));
+  const cues=JSON.parse(run('JSON.stringify(WORKOUT_GUIDANCE.map(e=>e[2]))'));
+  assert.equal(cues.length,34);
+  for(const cue of cues){assert.ok(typeof cue==='string'&&cue.length<60);assert.match(cue,/세요\.$/);}
+  assert.equal(new Set(cues).size,34);
+  const date='2026-12-30',topic={date,title:'내부 분류용 주제',body:'무게를 내릴 때도 힘을 풀지 말아 보세요. 내리는 동작도 운동이에요.'};
+  const msg=JSON.parse(run('JSON.stringify(getDailyWorkoutPoint('+JSON.stringify(date)+',{routines:[{name:"레그프레스"}]},'+JSON.stringify({scheduleAsOf:date,dailyCoaching:topic})+'))'));
+  assert.ok(msg.note.length<125);
+  assert.doesNotMatch(msg.note,/내부 분류용|오늘의 새 주제|기록 운동 체크|자동 체크/);
+  assert.equal(msg.note,topic.body+' 레그프레스 할 때는 발 전체로 발판을 밀어보세요.');
 });
 
 test('current and prior PT cues take priority with exact aliases and date guards', () => {

@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T11:10:16Z",
+  "updatedAt": "2026-12-30T11:13:38Z",
   "activeTaskId": "TASK-019",
   "currentOwner": "chatgpt-work",
   "branch": "ai/chatgpt-work/task-019-natural-coaching-copy",
   "status": "in_progress",
-  "lastCommitSha": "74d9503",
-  "progressSummary": "Claimed TASK-019 (Make daily workout notes concise and conversational)",
+  "lastCommitSha": "35c1168",
+  "progressSummary": "Short conversational daily coaching and 34 one-line exercise cues; internal labels hidden; editorial tone gate; preserve dedup, design and manual notes",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -33,14 +33,14 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "145/145 smoke, 7/7 collaboration; 365 archived topics fixture, retry and concurrency, date guards and existing UI"
+    "summary": "147/147 smoke, 7/7 collab; concise copy and technical-language rejection"
   },
   "unfinishedItems": [
     "Remote CI",
     "Owner production approval",
-    "Live Workers AI generation and member screen verification"
+    "Live generated copy verification"
   ],
-  "nextStep": "Implement TASK-019 on branch ai/chatgpt-work/task-019-natural-coaching-copy and run checkpoint.",
+  "nextStep": "Open PR and obtain owner release approval after CI",
   "handoff": {
     "required": false,
     "fromAgent": null,

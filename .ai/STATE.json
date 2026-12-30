@@ -1,11 +1,11 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:52:15Z",
+  "updatedAt": "2026-12-30T09:52:51Z",
   "activeTaskId": "TASK-017",
   "currentOwner": "chatgpt-work",
   "branch": "ai/chatgpt-work/task-017-daily-workout-guidance",
-  "status": "in_progress",
-  "lastCommitSha": "fab4ef0",
+  "status": "handoff_ready",
+  "lastCommitSha": "1637896",
   "progressSummary": "Daily 32-slot contextual guidance with 30-day dedup across routine changes, recent PT/completed personal review, coach notes retained; no UI, DB, or new API changes",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
@@ -36,15 +36,15 @@
   },
   "unfinishedItems": [
     "Remote CI",
-    "Owner production approval",
+    "Owner approval",
     "Live member verification"
   ],
-  "nextStep": "Open PR, check CI and request production approval",
+  "nextStep": "Check PR CI and await owner production approval before merge and centralized deploy",
   "handoff": {
-    "required": false,
-    "fromAgent": null,
+    "required": true,
+    "fromAgent": "chatgpt-work",
     "toAgent": null,
-    "reason": null,
-    "requestedAt": null
+    "reason": "blocked",
+    "requestedAt": "2026-12-30T09:52:51Z"
   }
 }

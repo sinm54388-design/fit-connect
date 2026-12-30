@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:52:15Z",
+  "updatedAt": "2026-12-30T09:52:51Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -607,7 +607,7 @@
     {
       "id": "TASK-017",
       "title": "Daily non-repeating member workout guidance",
-      "status": "in_progress",
+      "status": "handoff_ready",
       "priority": "medium",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-017-daily-workout-guidance",
@@ -621,7 +621,7 @@
       "acceptanceCriteria": [],
       "unfinishedItems": [
         "Remote CI",
-        "Owner production approval",
+        "Owner approval",
         "Live member verification"
       ],
       "history": [
@@ -636,6 +636,13 @@
           "event": "checkpoint",
           "agent": "chatgpt-work",
           "summary": "Daily 32-slot contextual guidance with 30-day dedup across routine changes, recent PT/completed personal review, coach notes retained; no UI, DB, or new API changes"
+        },
+        {
+          "at": "2026-12-30T09:52:51Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
         }
       ]
     }

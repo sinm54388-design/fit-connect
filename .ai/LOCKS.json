@@ -1,20 +1,5 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:52:15Z",
-  "locks": [
-    {
-      "taskId": "TASK-017",
-      "owner": "chatgpt-work",
-      "branch": "ai/chatgpt-work/task-017-daily-workout-guidance",
-      "paths": [
-        "cloudflare-assets/fit-app.js",
-        "cloudflare-assets/index.html",
-        "cloudflare-assets/v2.html",
-        "cloudflare-worker.js",
-        "v2-release-safety.test.mjs"
-      ],
-      "acquiredAt": "2026-12-30T09:49:59Z",
-      "expiresAt": "2026-12-30T11:52:15Z"
-    }
-  ]
+  "updatedAt": "2026-12-30T09:52:51Z",
+  "locks": []
 }

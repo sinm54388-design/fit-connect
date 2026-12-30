@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:52:51Z",
-  "activeTaskId": "TASK-017",
+  "updatedAt": "2026-12-30T10:59:39Z",
+  "activeTaskId": "TASK-018",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-017-daily-workout-guidance",
-  "status": "handoff_ready",
-  "lastCommitSha": "1637896",
-  "progressSummary": "Daily 32-slot contextual guidance with 30-day dedup across routine changes, recent PT/completed personal review, coach notes retained; no UI, DB, or new API changes",
+  "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching",
+  "status": "in_progress",
+  "lastCommitSha": "620895c",
+  "progressSummary": "Claimed TASK-018 (Publish fresh daily coaching with permanent topic history)",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -39,12 +39,12 @@
     "Owner approval",
     "Live member verification"
   ],
-  "nextStep": "Check PR CI and await owner production approval before merge and centralized deploy",
+  "nextStep": "Implement TASK-018 on branch ai/chatgpt-work/task-018-fresh-daily-coaching and run checkpoint.",
   "handoff": {
-    "required": true,
-    "fromAgent": "chatgpt-work",
+    "required": false,
+    "fromAgent": null,
     "toAgent": null,
-    "reason": "blocked",
-    "requestedAt": "2026-12-30T09:52:51Z"
+    "reason": null,
+    "requestedAt": null
   }
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:52:51Z",
+  "updatedAt": "2026-12-30T10:59:39Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -643,6 +643,33 @@
           "agent": "chatgpt-work",
           "reason": "blocked",
           "to": "any"
+        }
+      ]
+    },
+    {
+      "id": "TASK-018",
+      "title": "Publish fresh daily coaching with permanent topic history",
+      "status": "in_progress",
+      "priority": "medium",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching",
+      "scopePaths": [
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs",
+        "coach-automation.test.mjs",
+        ".ai/AUTOMATION_REGISTRY.json"
+      ],
+      "acceptanceCriteria": [],
+      "unfinishedItems": [],
+      "history": [
+        {
+          "at": "2026-12-30T10:59:39Z",
+          "event": "claimed",
+          "agent": "chatgpt-work",
+          "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching"
         }
       ]
     }

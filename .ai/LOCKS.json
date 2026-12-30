@@ -1,5 +1,22 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T09:52:51Z",
-  "locks": []
+  "updatedAt": "2026-12-30T10:59:39Z",
+  "locks": [
+    {
+      "taskId": "TASK-018",
+      "owner": "chatgpt-work",
+      "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching",
+      "paths": [
+        "cloudflare-assets/fit-app.js",
+        "cloudflare-assets/index.html",
+        "cloudflare-assets/v2.html",
+        "cloudflare-worker.js",
+        "v2-release-safety.test.mjs",
+        "coach-automation.test.mjs",
+        ".ai/AUTOMATION_REGISTRY.json"
+      ],
+      "acquiredAt": "2026-12-30T10:59:39Z",
+      "expiresAt": "2026-12-30T12:59:39Z"
+    }
+  ]
 }

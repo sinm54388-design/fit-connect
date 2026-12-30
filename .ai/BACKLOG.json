@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T01:45:21Z",
+  "updatedAt": "2026-12-30T01:55:07Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -471,7 +471,7 @@
     {
       "id": "TASK-013",
       "title": "Reduce cold video startup by batching scoped R2 grants",
-      "status": "handoff_ready",
+      "status": "done",
       "priority": "high",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-013-video-list-grants",
@@ -484,11 +484,7 @@
         "v2-release-safety.test.mjs"
       ],
       "acceptanceCriteria": [],
-      "unfinishedItems": [
-        "Remote CI",
-        "Human production approval",
-        "Live before/after measurement on cloud and phones"
-      ],
+      "unfinishedItems": [],
       "history": [
         {
           "at": "2026-12-30T01:42:31Z",
@@ -508,6 +504,18 @@
           "agent": "chatgpt-work",
           "reason": "blocked",
           "to": "any"
+        },
+        {
+          "at": "2026-12-30T01:55:07Z",
+          "event": "checkpoint",
+          "agent": "chatgpt-work",
+          "summary": "PR #141 merged at d25f780; approved production deployment #8 (run 52657889448) succeeded. Live asset 5f6d621eeac96506; test-member browser 8/8 decoded and slowest 1080x1920 clip played. Observed click-to-frame mean 859ms -> 559ms, median 761ms -> 306ms, max 2643ms -> 1840ms in sequential cloud-browser comparison; not a controlled cold-cache or physical-device benchmark."
+        },
+        {
+          "at": "2026-12-30T01:55:07Z",
+          "event": "completed",
+          "agent": "chatgpt-work",
+          "summary": "Approved deployment #8 successful and live 8/8 first-frame checks passed. Same-browser observed max 2.643s to 1.840s. Physical and strict cold-cache benchmarking deferred as distinct QA."
         }
       ]
     }

@@ -191,7 +191,7 @@
     const WORKOUT_POINT_WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
     // Curated technique guidance, not a diagnosis or a claim about a member's form.
     // Specific variations precede broader names. Each cue states an aim and a
-    // practical way to check it; the selected exercise must be in the day's diary.
+    // practical way to check it; the selected exercise must be in the diary or verified recent history.
     const WORKOUT_GUIDANCE = [
       [/레그프레스|legpress/, [
         '허벅지와 엉덩이에 힘을 전달하는 것이 목표예요. 발 전체로 발판을 누르고, 골반이 등받이에서 움직이기 직전까지만 내려와요. 깊이보다 골반 위치를 유지하는 범위를 우선해요.',
@@ -345,7 +345,15 @@
       '쉬는 날에는 다음 운동에서 확인할 자세 기준 하나를 정해요. 예정된 운동이 없다면 무리해서 추가하기보다 회복과 다음 일정 준비에 집중해요.',
       '기구를 설정할 때 손잡이와 좌석 위치가 편안한지 가볍게 움직여 확인해요. 다음 운동에서도 같은 조건으로 비교할 수 있게 설정을 기록해요.',
       '반복마다 시작 위치가 다르면 수행을 비교하기 어려워요. 가벼운 세트에서 출발점과 끝점을 정하고, 몸의 편안한 범위 안에서 반복해요.',
-      '운동 직후의 피로감만으로 운동의 질을 판단하지 않아요. 실제 수행한 반복, 자세 조절과 다음 운동에서의 회복 상태를 함께 돌아봐요.'
+      '운동 직후의 피로감만으로 운동의 질을 판단하지 않아요. 실제 수행한 반복, 자세 조절과 다음 운동에서의 회복 상태를 함께 돌아봐요.',
+      '근육은 관절을 중심으로 힘을 전달해요. 중량이 몸에서 멀어지면 관절에 필요한 힘이 달라질 수 있으니 손잡이나 바의 경로를 일정하게 유지해요.',
+      '외부 저항의 방향은 기구에 따라 달라요. 중력이나 기구가 당기는 방향을 살펴보고 그 힘을 제어하는 구간에 집중해요.',
+      '힘을 낼 때 몸통을 지지하는 근육도 함께 작동해요. 가벼운 세트에서 숨을 편하게 이어가며 몸통과 팔다리가 협응하는지 살펴봐요.',
+      '동작의 시작과 끝에서 관절을 억지로 밀어 붙일 필요는 없어요. 부하를 제어할 수 있는 범위에서 자연스럽게 방향을 바꿔요.',
+      '여러 관절을 함께 쓰는 동작은 각 관절의 움직임이 서로 연결돼요. 모든 관절을 억지로 고정하기보다 종목에 맞는 자연스러운 움직임을 유지해요.',
+      '근육이 늘어나면서 힘을 내는 구간과 짧아지면서 힘을 내는 구간을 구분해요. 두 방향 모두 의도한 속도로 움직이는지 확인해요.',
+      '몸의 균형을 잡는 능력도 운동 수행의 일부예요. 첫 반복 전에 발이나 좌석의 지지를 확인하고 불안정한 상태에서 무게를 급히 움직이지 않아요.',
+      '반복 중 호흡은 동작에 맞춰 조절해요. 가벼운 강도부터 호흡과 움직임의 리듬을 맞추고 필요 이상으로 숨을 오래 참지 않아요.'
     ];
 
     function getDailyCoachReplies(date = getTodayKST()) {
@@ -377,7 +385,15 @@
       const day = WORKOUT_POINT_WEEKDAYS[new Date(date).getUTCDay()];
       const choose = (items, offset = 0) => items[((dayIndex + offset) % items.length + items.length) % items.length];
       const selectedDate = new Date(date).toISOString().slice(0,10);
+      // Each calendar day has its own substantive general focus in a 32-day
+      // cycle. It is part of every automatic workout message, even if the
+      // exercise set changes. No browser history, writes, or extra API calls.
+      const dailyFocus = choose(GENERAL_WORKOUT_POINTS);
+      const withDailyFocus = note => note + ' 오늘의 자동 체크: ' + dailyFocus;
+      const history = insights?.scheduleAsOf === selectedDate && Array.isArray(insights.exerciseLibrary)
+        ? insights.exerciseLibrary : [];
       const nameKey = name => String(name || '').normalize('NFKC').toLowerCase().replace(/[\s_\-()[\]]/g, '');
+      const guidanceFor = name => WORKOUT_GUIDANCE.find(([pattern]) => pattern.test(nameKey(name)));
       const routines = (Array.isArray(record?.routines) ? record.routines : []).filter(r => r && String(r.name || '').trim());
       // Pending homework is the member's next task. Prefer explicit diary cues
       // over automatic technique guidance regardless of the routine's position.
@@ -397,15 +413,14 @@
       }
       // Historical notes are date-scoped, from this member's past PT only, and
       // matched using explicit aliases rather than fuzzy or substring matching.
-      if (insights?.scheduleAsOf === selectedDate) {
-        const history = Array.isArray(insights.exerciseLibrary) ? insights.exerciseLibrary : [];
+      if (history.length) {
         for (const r of ordered) {
           const key = memberVideoExerciseKey(r.name);
           if (!key) continue;
           const prior = history.filter(h => memberVideoExerciseKey(h?.name) === key)
             .map(h => h.lastPtCue).filter(c => c && /^\d{4}-\d{2}-\d{2}$/.test(c.date) && c.date < selectedDate && String(c.note || '').trim())
             .sort((a,b) => b.date.localeCompare(a.date))[0];
-          if (prior) return point(String(r.name).trim() + ' · 지난 ' + prior.date.slice(5).replace('-', '/') + ' PT: ' + String(prior.note).trim(), '지난 PT 핵심 큐잉', 'history');
+          if (prior) return point(withDailyFocus(String(r.name).trim() + ' · 지난 ' + prior.date.slice(5).replace('-', '/') + ' PT: ' + String(prior.note).trim()), '지난 PT 핵심 큐잉', 'history');
         }
       }
       const matched = [];
@@ -414,7 +429,7 @@
         const key = nameKey(r.name);
         if (seen.has(key)) continue;
         seen.add(key);
-        const entry = WORKOUT_GUIDANCE.find(([pattern]) => pattern.test(key));
+        const entry = guidanceFor(r.name);
         if (entry) matched.push({r, tips:entry[1]});
       }
       if (matched.length) {
@@ -422,10 +437,31 @@
         // Separate day cycles for exercise and cue selection prevent a fixed
         // multi-exercise set from always receiving the same single cue.
         const variant = ((Math.floor(dayIndex / matched.length) % tips.length) + tips.length) % tips.length;
-        return point(String(r.name).trim() + ': ' + tips[variant], '운동 포인트 · 자동 가이드', 'exercise');
+        return point(withDailyFocus(String(r.name).trim() + ': ' + tips[variant]), '운동 포인트 · 자동 가이드', 'exercise');
       }
-      const generalIndex = routines.length ? dayIndex : Math.floor(dayIndex / 2);
-      const note = GENERAL_WORKOUT_POINTS[((generalIndex % GENERAL_WORKOUT_POINTS.length) + GENERAL_WORKOUT_POINTS.length) % GENERAL_WORKOUT_POINTS.length];
+      // On an empty day review a prior logged PT or completed personal session,
+      // never an unfinished assignment, a future row or a different member.
+      // This is a review, not an assertion that the member trained today.
+      if (!routines.length && history.length) {
+        const recent = history.flatMap(h => {
+          if (!String(h?.name || '').trim()) return [];
+          const entry = guidanceFor(h.name);
+          if (!entry) return [];
+          const refs = [h.lastPtRecord, h.lastHomeworkRecord].filter(ref => {
+            if (!ref || !/^\d{4}-\d{2}-\d{2}$/.test(ref.date) || ref.date >= selectedDate) return false;
+            const age = dayIndex - Math.floor(Date.parse(ref.date + 'T00:00:00Z') / 86400000);
+            return age >= 1 && age <= 30 && (ref.type === 'pt' || (ref.type === 'homework' && Number(ref.completed) > 0));
+          }).sort((a,b) => b.date.localeCompare(a.date));
+          return refs.length ? [{name:String(h.name).trim(), date:refs[0].date, tips:entry[1]}] : [];
+        }).sort((a,b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
+        if (recent.length) {
+          const latest = recent[0].date;
+          const review = choose(recent.filter(r => r.date === latest));
+          return point(withDailyFocus('지난 ' + review.date.slice(5).replace('-', '/') + ' 기록 복습 · ' + review.name + ': ' + choose(review.tips)),
+            '최근 운동 복습 · 자동 가이드', 'exercise');
+        }
+      }
+      const note = dailyFocus;
       // Only a genuinely empty diary can alternate with existing lifestyle tips.
       // Never substitute a diet tip or an unrelated exercise for a logged routine.
       if (!routines.length && dayIndex % 2 === 0) {

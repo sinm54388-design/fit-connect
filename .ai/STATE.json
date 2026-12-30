@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T11:06:36Z",
-  "activeTaskId": "TASK-018",
+  "updatedAt": "2026-12-30T11:14:10Z",
+  "activeTaskId": "TASK-019",
   "currentOwner": "chatgpt-work",
-  "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching",
+  "branch": "ai/chatgpt-work/task-019-natural-coaching-copy",
   "status": "handoff_ready",
-  "lastCommitSha": "f4b9059",
-  "progressSummary": "Fresh date-specific AI coaching with persistent R2 archive, atomic claims, exact/fuzzy/semantic dedup, bounded retries, daily cron prepublication, fail-closed; member-specific context without member data in AI; no styles or DB changes",
+  "lastCommitSha": "037cade",
+  "progressSummary": "Short conversational daily coaching and 34 one-line exercise cues; internal labels hidden; editorial tone gate; preserve dedup, design and manual notes",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
     "cloudflare-assets/fit-coach-quick-register.mjs",
@@ -33,19 +33,19 @@
   "testResults": {
     "status": "pass",
     "command": "node --experimental-vm-modules scripts/smoke-check.cjs && node --test tests/ai-collab.test.mjs",
-    "summary": "145/145 smoke, 7/7 collaboration; 365 archived topics fixture, retry and concurrency, date guards and existing UI"
+    "summary": "147/147 smoke, 7/7 collab; concise copy and technical-language rejection"
   },
   "unfinishedItems": [
     "Remote CI",
-    "Owner production approval",
-    "Live Workers AI generation and member screen verification"
+    "Owner approval",
+    "Live generated copy verification"
   ],
-  "nextStep": "Check PR CI and obtain owner production approval; verify live model publication and date-scoped member view",
+  "nextStep": "Check PR CI and await owner approval; deploy combined daily uniqueness and natural copy after review",
   "handoff": {
     "required": true,
     "fromAgent": "chatgpt-work",
     "toAgent": null,
     "reason": "blocked",
-    "requestedAt": "2026-12-30T11:06:36Z"
+    "requestedAt": "2026-12-30T11:14:10Z"
   }
 }

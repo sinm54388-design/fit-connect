@@ -272,7 +272,7 @@ export async function prepareQuickVideo(file, api, controller, onProgress, onRea
       timer = setTimeout(() => {
         resolve({ file, optimization: 'deadline' });
         controller.abort();
-      }, file.size <= 50_000_000 ? 3000 : 10000);
+      }, api.preparationBudget ? api.preparationBudget(file, preserveQuality) : file.size <= 50_000_000 ? 3000 : 10000);
     });
     const job = Promise.resolve().then(() => api.prepare(file, controller.signal, (stage, percent) => {
       if (!finished && !controller.signal.aborted) onProgress(stage, percent);

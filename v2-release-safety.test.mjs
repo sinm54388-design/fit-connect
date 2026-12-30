@@ -1470,7 +1470,7 @@ test('quick registration preserves numeric exercise names, calendar dates and mu
 });
 
 test('video upload reuses preparation started before save and reports transfer size', async () => {
-  const start = source.indexOf('async function uploadDirectVideoFile(');
+  const start = source.indexOf('function videoRemuxBudget(');
   const end = source.indexOf('function applyCachedMemberData', start);
   assert.ok(start >= 0 && end > start);
   const calls = [];
@@ -1478,14 +1478,13 @@ test('video upload reuses preparation started before save and reports transfer s
   const prepared = { size: 2_100_000, name: 'test.mp4', type: 'video/mp4' };
   let time = 0;
   const upload = vm.runInNewContext(source.slice(start, end) + '\n uploadDirectVideoFile', {
-    performance: { now: () => ++time }, setTimeout, clearTimeout,
+    performance: { now: () => ++time }, setTimeout: (_fn, delay) => { assert.equal(delay, 6000); return 1; }, clearTimeout: () => {},
     state: { trainerPassword: 'coach-cookie' },
     normalizeVideoMime: (file) => file.type,
     makeUuidV4: () => 'test-video',
     MAX_VIDEO_UPLOAD_BYTES: 100_000_000,
     VIDEO_COMPRESSION_TARGET_BYTES: 50_000_000,
     videoSizeLabel: String,
-    prepareDirectVideo() { assert.fail('prepared video must not be encoded a second time'); },
     async postRecords(request) {
       calls.push(request.action);
       if (request.action === 'directVideoBegin') {
@@ -1934,7 +1933,7 @@ test('direct capture requests HD, prioritizes MP4, and preserves camera quality 
   const webm={isTypeSupported:type=>type.startsWith('video/webm')};
   assert.match(quickCameraOptions(webm,1920,1080).mimeType,/^video\/webm/);
   const file={type:'video/mp4',size:48_000_000};
-  const start=source.indexOf('async function prepareDirectVideo('),end=source.indexOf('async function uploadDirectVideoFile(',start);
+  const start=source.indexOf('function videoRemuxBudget('),end=source.indexOf('async function uploadDirectVideoFile(',start);
   const prepare=vm.runInNewContext(source.slice(start,end)+'\nprepareDirectVideo',{
     normalizeVideoMime:f=>f.type, VideoEncoder:class{},VideoDecoder:class{},AbortController,setTimeout,clearTimeout
   });
@@ -1947,6 +1946,39 @@ test('direct capture requests HD, prioritizes MP4, and preserves camera quality 
   assert.equal(result.file,file);
 });
 
+
+test('capture watchdogs allow lossless remux past the old three-second deadline', async () => {
+  const start=source.indexOf('function videoRemuxBudget(');
+  const end=source.indexOf('async function prepareDirectVideo(',start);
+  const budget=vm.runInNewContext(source.slice(start,end)+'\nvideoPreparationBudget', {VIDEO_COMPRESSION_TARGET_BYTES:50_000_000});
+  assert.deepEqual([4_000_000,48_000_000,80_000_000].map(size=>budget({size},true)),[6000,13000,13000]);
+  assert.deepEqual([4_000_000,80_000_000].map(size=>budget({size},false)),[3000,10000]);
+  const quickSource=fs.readFileSync(new URL('./cloudflare-assets/fit-coach-quick-register.mjs',import.meta.url),'utf8');
+  const quickStart=quickSource.indexOf('export async function prepareQuickVideo(');
+  const quickEnd=quickSource.indexOf('export function quickWorkoutText(',quickStart);
+  let timer,delay,complete;
+  const quick=vm.runInNewContext(quickSource.slice(quickStart,quickEnd).replace('export ','')+'\nprepareQuickVideo',{
+    setTimeout(fn,ms){timer=fn;delay=ms;return 1;},clearTimeout(){timer=undefined;}
+  });
+  const file={size:4_000_000,type:'video/quicktime'},remuxed={size:4_000_000,type:'video/mp4'};
+  let controller=new AbortController();
+  const api={preparationBudget:budget,prepare:()=>new Promise(resolve=>{complete=resolve;})};
+  const pending=quick(file,api,controller,()=>{},()=>{},true);
+  await Promise.resolve();
+  assert.equal(delay,6000);
+  // At 4s the old 3s watchdog would have selected the original.
+  assert.ok(delay>4000);
+  complete({file:remuxed,optimization:'compatible-mp4'});
+  assert.equal((await pending).file,remuxed);
+  assert.equal(controller.signal.aborted,false);
+  assert.equal(timer,undefined);
+  controller=new AbortController();
+  const fallback=quick(file,api,controller,()=>{},()=>{},true);
+  await Promise.resolve();
+  timer();
+  assert.equal((await fallback).file,file);
+  assert.equal(controller.signal.aborted,true);
+});
 
 test('fragmented camera MP4 becomes flat fast-start MP4 with preserved video dimensions and duration', async () => {
   const {remuxCompatibleMov}=await import('./cloudflare-assets/fit-video-encode.mjs');

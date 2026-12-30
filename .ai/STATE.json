@@ -1,11 +1,11 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T11:13:38Z",
+  "updatedAt": "2026-12-30T11:14:10Z",
   "activeTaskId": "TASK-019",
   "currentOwner": "chatgpt-work",
   "branch": "ai/chatgpt-work/task-019-natural-coaching-copy",
-  "status": "in_progress",
-  "lastCommitSha": "35c1168",
+  "status": "handoff_ready",
+  "lastCommitSha": "037cade",
   "progressSummary": "Short conversational daily coaching and 34 one-line exercise cues; internal labels hidden; editorial tone gate; preserve dedup, design and manual notes",
   "changedFiles": [
     "cloudflare-assets/fit-app.js",
@@ -37,15 +37,15 @@
   },
   "unfinishedItems": [
     "Remote CI",
-    "Owner production approval",
+    "Owner approval",
     "Live generated copy verification"
   ],
-  "nextStep": "Open PR and obtain owner release approval after CI",
+  "nextStep": "Check PR CI and await owner approval; deploy combined daily uniqueness and natural copy after review",
   "handoff": {
-    "required": false,
-    "fromAgent": null,
+    "required": true,
+    "fromAgent": "chatgpt-work",
     "toAgent": null,
-    "reason": null,
-    "requestedAt": null
+    "reason": "blocked",
+    "requestedAt": "2026-12-30T11:14:10Z"
   }
 }

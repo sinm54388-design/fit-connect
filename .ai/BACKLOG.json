@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T11:13:38Z",
+  "updatedAt": "2026-12-30T11:14:10Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -693,7 +693,7 @@
     {
       "id": "TASK-019",
       "title": "Make daily workout notes concise and conversational",
-      "status": "in_progress",
+      "status": "handoff_ready",
       "priority": "medium",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-019-natural-coaching-copy",
@@ -708,7 +708,7 @@
       "acceptanceCriteria": [],
       "unfinishedItems": [
         "Remote CI",
-        "Owner production approval",
+        "Owner approval",
         "Live generated copy verification"
       ],
       "history": [
@@ -723,6 +723,13 @@
           "event": "checkpoint",
           "agent": "chatgpt-work",
           "summary": "Short conversational daily coaching and 34 one-line exercise cues; internal labels hidden; editorial tone gate; preserve dedup, design and manual notes"
+        },
+        {
+          "at": "2026-12-30T11:14:10Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
         }
       ]
     }

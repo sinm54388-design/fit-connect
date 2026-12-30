@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T11:05:58Z",
+  "updatedAt": "2026-12-30T11:06:36Z",
   "tasks": [
     {
       "id": "TASK-001",
@@ -649,7 +649,7 @@
     {
       "id": "TASK-018",
       "title": "Publish fresh daily coaching with permanent topic history",
-      "status": "in_progress",
+      "status": "handoff_ready",
       "priority": "medium",
       "owner": "chatgpt-work",
       "branch": "ai/chatgpt-work/task-018-fresh-daily-coaching",
@@ -680,6 +680,13 @@
           "event": "checkpoint",
           "agent": "chatgpt-work",
           "summary": "Fresh date-specific AI coaching with persistent R2 archive, atomic claims, exact/fuzzy/semantic dedup, bounded retries, daily cron prepublication, fail-closed; member-specific context without member data in AI; no styles or DB changes"
+        },
+        {
+          "at": "2026-12-30T11:06:36Z",
+          "event": "handoff",
+          "agent": "chatgpt-work",
+          "reason": "blocked",
+          "to": "any"
         }
       ]
     }
